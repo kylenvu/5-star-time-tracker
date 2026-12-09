@@ -1,0 +1,528 @@
+/* =========================================================
+   THEME VARIABLES (4 COMBINATIONS: Light/Dark x Standard/HC)
+   ========================================================= */
+:root {
+    /* 1. Light Mode + Standard Contrast (Default) */
+    --bg-page: #f4f7f6;
+    --bg-surface: #ffffff;
+    --bg-subtle: #f8f9fa;
+    --bg-upload: #eef7ff;
+    --border-upload: #007bff;
+    --bg-stats: #e8f5e9;
+    --border-stats: #c8e6c9;
+    --text-main: #212529;
+    --text-muted: #555555;
+    --border-color: #dddddd;
+    --border-strong: #cccccc;
+    --border-width: 1px;
+
+    --tab-bg: #e0e0e0;
+    --tab-text: #333333;
+    --tab-hover: #d4d4d4;
+    --tab-active-bg: #007bff;
+    --tab-active-text: #ffffff;
+    --tab-border-bottom: #007bff;
+
+    --th-bg: #f2f2f2;
+    --th-hover: #e0e0e0;
+    --row-odd-bg: #ffffff;
+    --row-even-bg: #f7f9fc;
+    --row-hover-bg: #eaf2fb;
+
+    --btn-primary-bg: #007bff;
+    --btn-primary-hover: #0056b3;
+    --btn-primary-text: #ffffff;
+    --btn-secondary-bg: #6c757d;
+    --btn-secondary-hover: #5a6268;
+    --btn-secondary-text: #ffffff;
+    --btn-success-bg: #28a745;
+    --btn-success-hover: #218838;
+    --btn-success-text: #ffffff;
+    --btn-export-bg: #17a2b8;
+    --btn-export-hover: #138496;
+    --btn-export-text: #ffffff;
+    --btn-disabled-bg: #cccccc;
+    --btn-disabled-text: #666666;
+
+    --accent-color: #007bff;
+    --badge-bg: #007bff;
+    --badge-text: #ffffff;
+    --input-bg: #ffffff;
+    --input-text: #212529;
+    --input-border: #cccccc;
+    --focus-outline: #0056b3;
+    --shadow: 0 2px 4px rgba(0,0,0,0.1);
+    --color-scheme: light;
+}
+
+/* 2. Dark Mode + Standard Contrast */
+body.dark-mode {
+    --bg-page: #121417;
+    --bg-surface: #1e2227;
+    --bg-subtle: #262b32;
+    --bg-upload: #1b2838;
+    --border-upload: #4da3ff;
+    --bg-stats: #193322;
+    --border-stats: #2e6642;
+    --text-main: #e9ecef;
+    --text-muted: #adb5bd;
+    --border-color: #373d47;
+    --border-strong: #495057;
+    --border-width: 1px;
+
+    --tab-bg: #2b3038;
+    --tab-text: #ced4da;
+    --tab-hover: #373e47;
+    --tab-active-bg: #2b7de9;
+    --tab-active-text: #ffffff;
+    --tab-border-bottom: #2b7de9;
+
+    --th-bg: #282d35;
+    --th-hover: #343a44;
+    --row-odd-bg: #1e2227;
+    --row-even-bg: #252a31;
+    --row-hover-bg: #2f3742;
+
+    --btn-primary-bg: #2b7de9;
+    --btn-primary-hover: #1b66c9;
+    --btn-primary-text: #ffffff;
+    --btn-secondary-bg: #495057;
+    --btn-secondary-hover: #5c636a;
+    --btn-secondary-text: #ffffff;
+    --btn-success-bg: #289642;
+    --btn-success-hover: #217a36;
+    --btn-success-text: #ffffff;
+    --btn-export-bg: #198fa3;
+    --btn-export-hover: #137383;
+    --btn-export-text: #ffffff;
+    --btn-disabled-bg: #343a40;
+    --btn-disabled-text: #6c757d;
+
+    --accent-color: #66b0ff;
+    --badge-bg: #2b7de9;
+    --badge-text: #ffffff;
+    --input-bg: #262b32;
+    --input-text: #e9ecef;
+    --input-border: #495057;
+    --focus-outline: #66b0ff;
+    --shadow: 0 2px 6px rgba(0,0,0,0.45);
+    --color-scheme: dark;
+}
+
+/* 3. Light Mode + High Contrast */
+body.high-contrast {
+    --bg-page: #ffffff;
+    --bg-surface: #ffffff;
+    --bg-subtle: #f0f0f0;
+    --bg-upload: #ffffff;
+    --border-upload: #000000;
+    --bg-stats: #ffffcc;
+    --border-stats: #000000;
+    --text-main: #000000;
+    --text-muted: #000000;
+    --border-color: #000000;
+    --border-strong: #000000;
+    --border-width: 2px;
+
+    --tab-bg: #ffffff;
+    --tab-text: #000000;
+    --tab-hover: #e0e0e0;
+    --tab-active-bg: #000000;
+    --tab-active-text: #ffffff;
+    --tab-border-bottom: #000000;
+
+    --th-bg: #d9d9d9;
+    --th-hover: #bfbfbf;
+    --row-odd-bg: #ffffff;
+    --row-even-bg: #e6e6e6;
+    --row-hover-bg: #ffff99;
+
+    --btn-primary-bg: #0000cc;
+    --btn-primary-hover: #000088;
+    --btn-primary-text: #ffffff;
+    --btn-secondary-bg: #333333;
+    --btn-secondary-hover: #000000;
+    --btn-secondary-text: #ffffff;
+    --btn-success-bg: #005a00;
+    --btn-success-hover: #003d00;
+    --btn-success-text: #ffffff;
+    --btn-export-bg: #004c6d;
+    --btn-export-hover: #003147;
+    --btn-export-text: #ffffff;
+    --btn-disabled-bg: #e0e0e0;
+    --btn-disabled-text: #595959;
+
+    --accent-color: #0000cc;
+    --badge-bg: #000000;
+    --badge-text: #ffffff;
+    --input-bg: #ffffff;
+    --input-text: #000000;
+    --input-border: #000000;
+    --focus-outline: #0000cc;
+    --shadow: none;
+    --color-scheme: light;
+}
+
+/* 4. Dark Mode + High Contrast (Softer charcoal & muted high-contrast tones with crisp outlines) */
+body.dark-mode.high-contrast {
+    --bg-page: #121316;
+    --bg-surface: #181a1f;
+    --bg-subtle: #21242b;
+    --bg-upload: #1c1f26;
+    --border-upload: #f2c94c;
+    --bg-stats: #192620;
+    --border-stats: #6fcf97;
+    --text-main: #f4f5f7;
+    --text-muted: #d5d9e2;
+    --border-color: #c2c8d4;
+    --border-strong: #e2e6ed;
+    --border-width: 2px;
+
+    --tab-bg: #181a1f;
+    --tab-text: #f4f5f7;
+    --tab-hover: #2a2e38;
+    --tab-active-bg: #f2c94c;
+    --tab-active-text: #121316;
+    --tab-border-bottom: #f2c94c;
+
+    --th-bg: #262a33;
+    --th-hover: #333845;
+    --row-odd-bg: #181a1f;
+    --row-even-bg: #22262e;
+    --row-hover-bg: #333022;
+
+    --btn-primary-bg: #f2c94c;
+    --btn-primary-hover: #e0b638;
+    --btn-primary-text: #121316;
+    --btn-secondary-bg: #d0d5dd;
+    --btn-secondary-hover: #b8bfc9;
+    --btn-secondary-text: #121316;
+    --btn-success-bg: #6fcf97;
+    --btn-success-hover: #57b87f;
+    --btn-success-text: #121316;
+    --btn-export-bg: #56ccf2;
+    --btn-export-hover: #3bb8e0;
+    --btn-export-text: #121316;
+    --btn-disabled-bg: #23262e;
+    --btn-disabled-text: #8c93a0;
+
+    --accent-color: #f2c94c;
+    --badge-bg: #f2c94c;
+    --badge-text: #121316;
+    --input-bg: #14161a;
+    --input-text: #f4f5f7;
+    --input-border: #c2c8d4;
+    --focus-outline: #f2c94c;
+    --shadow: none;
+    --color-scheme: dark;
+}
+
+/* =========================================================
+   BASE & COMPONENT STYLES
+   ========================================================= */
+body {
+    font-family: Arial, sans-serif;
+    margin: 20px;
+    background-color: var(--bg-page);
+    color: var(--text-main);
+    color-scheme: var(--color-scheme);
+    transition: background-color 0.15s, color 0.15s;
+}
+
+.header-controls {
+    background: var(--bg-surface);
+    padding: 15px;
+    border-radius: 5px;
+    border: var(--border-width) solid var(--border-color);
+    box-shadow: var(--shadow);
+    margin-bottom: 20px;
+    display: flex;
+    flex-direction: column;
+    gap: 15px;
+}
+
+.control-row {
+    display: flex;
+    align-items: center;
+    gap: 15px;
+    width: 100%;
+    flex-wrap: wrap;
+}
+
+.section-divider {
+    border-top: var(--border-width) solid var(--border-color);
+    width: 100%;
+}
+
+.divider {
+    border-left: 2px solid var(--border-strong);
+    height: 30px;
+    margin: 0 10px;
+}
+
+.theme-toggles {
+    display: flex;
+    align-items: center;
+    gap: 15px;
+    padding: 6px 12px;
+    background-color: var(--bg-subtle);
+    border: var(--border-width) solid var(--border-color);
+    border-radius: 4px;
+}
+
+.theme-toggles label {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    cursor: pointer;
+    font-weight: bold;
+    user-select: none;
+}
+
+/* TAB STYLING */
+.tabs {
+    display: flex;
+    border-bottom: 3px solid var(--tab-border-bottom);
+    margin-bottom: 20px;
+    gap: 6px;
+}
+
+.tab-btn {
+    padding: 10px 20px;
+    cursor: pointer;
+    background-color: var(--tab-bg);
+    color: var(--tab-text);
+    border: var(--border-width) solid var(--border-strong);
+    border-bottom: none;
+    border-radius: 5px 5px 0 0;
+    font-size: 16px;
+    font-weight: bold;
+    transition: background-color 0.15s, color 0.15s;
+}
+
+.tab-btn:hover {
+    background-color: var(--tab-hover);
+}
+
+.tab-btn.active {
+    background-color: var(--tab-active-bg);
+    color: var(--tab-active-text);
+    border-color: var(--tab-border-bottom);
+}
+
+.tab-content {
+    display: none;
+    background: var(--bg-surface);
+    padding: 20px;
+    border: var(--border-width) solid var(--border-color);
+    border-radius: 0 5px 5px 5px;
+    box-shadow: var(--shadow);
+}
+
+.tab-content.active {
+    display: block;
+}
+
+/* PAGINATION STYLING */
+.pagination-controls {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    background: var(--bg-subtle);
+    padding: 10px 15px;
+    border: var(--border-width) solid var(--border-color);
+    border-radius: 5px;
+    margin-bottom: 15px;
+    flex-wrap: wrap;
+    gap: 10px;
+}
+
+.pagination-controls select {
+    padding: 5px;
+    border-radius: 4px;
+    background-color: var(--input-bg);
+    color: var(--input-text);
+    border: var(--border-width) solid var(--input-border);
+}
+
+.pagination-controls button {
+    padding: 6px 12px;
+    margin: 0 2px;
+    background-color: var(--btn-primary-bg);
+    color: var(--btn-primary-text);
+    border: var(--border-width) solid transparent;
+    border-radius: 4px;
+    cursor: pointer;
+    font-weight: bold;
+}
+
+body.high-contrast .pagination-controls button {
+    border-color: var(--border-strong);
+}
+
+.pagination-controls button:disabled {
+    background-color: var(--btn-disabled-bg);
+    color: var(--btn-disabled-text);
+    border-color: var(--border-color);
+    cursor: not-allowed;
+}
+
+.pagination-controls button:hover:not(:disabled) {
+    background-color: var(--btn-primary-hover);
+}
+
+.page-info {
+    margin: 0 10px;
+    font-weight: bold;
+}
+
+/* TABLE & ALTERNATING ROW SHADING */
+table {
+    width: 100%;
+    border-collapse: collapse;
+    margin-top: 15px;
+    border: var(--border-width) solid var(--border-strong);
+}
+
+th, td {
+    border: var(--border-width) solid var(--border-color);
+    padding: 10px;
+    text-align: left;
+}
+
+th {
+    background-color: var(--th-bg);
+    color: var(--text-main);
+    border-bottom: 2px solid var(--border-strong);
+    user-select: none;
+    position: relative;
+}
+
+th.sortable-header {
+    cursor: pointer;
+}
+
+th.sortable-header:hover {
+    background-color: var(--th-hover);
+}
+
+tbody tr:nth-child(odd) {
+    background-color: var(--row-odd-bg);
+}
+
+tbody tr:nth-child(even) {
+    background-color: var(--row-even-bg);
+}
+
+tbody tr:hover {
+    background-color: var(--row-hover-bg);
+}
+
+.row-num-col {
+    width: 36px;
+    text-align: center;
+    color: var(--text-muted);
+    font-weight: bold;
+}
+
+/* MULTI-SORT ICONS */
+.sort-icon {
+    font-size: 12px;
+    color: var(--accent-color);
+    margin-left: 5px;
+    display: inline-block;
+}
+
+.sort-badge {
+    background: var(--badge-bg);
+    color: var(--badge-text);
+    border-radius: 50%;
+    padding: 1px 5px;
+    font-size: 9px;
+    margin-left: 3px;
+    vertical-align: top;
+    display: inline-block;
+    font-weight: bold;
+}
+
+.upload-section {
+    margin-bottom: 20px;
+    padding: 15px;
+    background-color: var(--bg-upload);
+    border: 2px dashed var(--border-upload);
+    border-radius: 5px;
+}
+
+.user-stats {
+    margin-bottom: 15px;
+    padding: 15px;
+    background-color: var(--bg-stats);
+    border-radius: 5px;
+    font-size: 16px;
+    border: var(--border-width) solid var(--border-stats);
+}
+
+input[type="date"], input[type="text"], input[type="file"] {
+    padding: 6px;
+    background-color: var(--input-bg);
+    color: var(--input-text);
+    border: var(--border-width) solid var(--input-border);
+    border-radius: 4px;
+}
+
+input:focus, select:focus, button:focus {
+    outline: 2px solid var(--focus-outline);
+    outline-offset: 2px;
+}
+
+input[type="checkbox"] {
+    width: 16px;
+    height: 16px;
+    cursor: pointer;
+    accent-color: var(--accent-color);
+}
+
+button.action-btn {
+    padding: 7px 15px;
+    background-color: var(--btn-primary-bg);
+    color: var(--btn-primary-text);
+    border: var(--border-width) solid transparent;
+    border-radius: 4px;
+    cursor: pointer;
+    font-weight: bold;
+}
+
+body.high-contrast button.action-btn {
+    border-color: var(--border-strong);
+}
+
+button.action-btn:hover {
+    background-color: var(--btn-primary-hover);
+}
+
+.btn-secondary {
+    background-color: var(--btn-secondary-bg) !important;
+    color: var(--btn-secondary-text) !important;
+}
+
+.btn-secondary:hover {
+    background-color: var(--btn-secondary-hover) !important;
+}
+
+.btn-success {
+    background-color: var(--btn-success-bg) !important;
+    color: var(--btn-success-text) !important;
+}
+
+.btn-success:hover {
+    background-color: var(--btn-success-hover) !important;
+}
+
+.btn-export {
+    background-color: var(--btn-export-bg) !important;
+    color: var(--btn-export-text) !important;
+}
+
+.btn-export:hover {
+    background-color: var(--btn-export-hover) !important;
+}
