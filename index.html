@@ -1,0 +1,169 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Student Time Tracking</title>
+    <link rel="stylesheet" href="styles.css">
+    <!-- SheetJS for Excel/CSV parsing -->
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/xlsx/0.18.5/xlsx.full.min.js" defer></script>
+    <script src="script.js" defer></script>
+</head>
+<body>
+
+    <!-- Global Header & Controls -->
+    <div class="header-controls">
+        <!-- Row 1: Date Filtering, Display Modes, Sort Clear & Export -->
+        <div class="control-row">
+            <label><strong>Date Range:</strong></label>
+            <input type="date" id="startDate" onchange="processData()">
+            <span>to</span>
+            <input type="date" id="endDate" onchange="processData()">
+            
+            <label style="margin-left: 10px; display: flex; align-items: center; gap: 5px; cursor: pointer;">
+                <input type="checkbox" id="showAllDates" checked onchange="processData()">
+                Show all dates
+            </label>
+
+            <!-- 4-Combination Theme Toggles -->
+            <div class="theme-toggles">
+                <label>
+                    <input type="checkbox" id="darkModeToggle" onchange="updateTheme()">
+                    Dark Mode
+                </label>
+                <label>
+                    <input type="checkbox" id="highContrastToggle" onchange="updateTheme()">
+                    High Contrast
+                </label>
+            </div>
+
+            <div style="margin-left: auto; display: flex; gap: 10px;">
+                <button class="action-btn btn-secondary" onclick="clearAllSorts()">
+                    Clear Column Sorts
+                </button>
+                <button class="action-btn btn-export" onclick="exportCurrentViewCSV()">
+                    Export View (CSV)
+                </button>
+            </div>
+        </div>
+
+        <div class="section-divider"></div>
+
+        <!-- Row 2: Global Lookups -->
+        <div class="control-row">
+            <label><strong>Lookup by Student ID:</strong></label>
+            <input type="text" id="searchIdInput" placeholder="Enter Student ID" onkeyup="if(event.key === 'Enter') applyLookup('id')">
+            <button class="action-btn btn-success" onclick="applyLookup('id')">Search ID</button>
+            
+            <div class="divider"></div>
+
+            <label><strong>Lookup by Name:</strong></label>
+            <input type="text" id="searchNameInput" placeholder="First or Last Name" onkeyup="if(event.key === 'Enter') applyLookup('name')">
+            <button class="action-btn btn-success" onclick="applyLookup('name')">Search Name</button>
+            
+            <button class="action-btn btn-secondary" onclick="clearLookup()" style="margin-left: auto;">
+                Clear Lookup
+            </button>
+        </div>
+    </div>
+
+    <!-- Tabs Navigation -->
+    <div class="tabs">
+        <button class="tab-btn active" onclick="switchTab(event, 'masterTab')">MASTER</button>
+        <button class="tab-btn" onclick="switchTab(event, 'summaryTab')">SUMMARY</button>
+    </div>
+
+    <!-- MASTER TAB -->
+    <div id="masterTab" class="tab-content active">
+        <div class="upload-section">
+            <label><strong>Upload Spreadsheet File:</strong></label>
+            <input type="file" id="fileUpload" accept=".csv, application/vnd.openxmlformats-officedocument.spreadsheetml.sheet, application/vnd.ms-excel">
+        </div>
+        
+        <!-- Stats visible when a Lookup is active -->
+        <div id="masterStats" class="user-stats" style="display:none;">
+            <strong>Lookup Results Overview</strong> &nbsp;&nbsp;|&nbsp;&nbsp;
+            <strong>Total Elapsed Time:</strong> <span id="masterTotalTime"></span> &nbsp;&nbsp;|&nbsp;&nbsp; 
+            <strong>Total Days Checked-In:</strong> <span id="masterTotalDays"></span>
+        </div>
+        
+        <!-- Pagination Controls for Master -->
+        <div class="pagination-controls" id="masterPagination" style="display:none;">
+            <label>Rows per page: 
+                <select onchange="changeLimit('masterTable', this.value)">
+                    <option value="10" selected>10</option>
+                    <option value="50">50</option>
+                    <option value="100">100</option>
+                    <option value="all">All</option>
+                </select>
+            </label>
+            <div>
+                <button id="mBtnFirst" onclick="changePage('masterTable', 'first')">&laquo;</button>
+                <button id="mBtnPrev" onclick="changePage('masterTable', 'prev')">&lsaquo;</button>
+                <span class="page-info" id="masterPageInfo">Page 1 of 1</span>
+                <button id="mBtnNext" onclick="changePage('masterTable', 'next')">&rsaquo;</button>
+                <button id="mBtnLast" onclick="changePage('masterTable', 'last')">&raquo;</button>
+            </div>
+        </div>
+
+        <table id="masterTable">
+            <thead>
+                <tr>
+                    <th class="row-num-col">#</th>
+                    <th class="sortable-header" onclick="sortTable('masterTable', 1)">Student ID <span class="sort-icon"></span></th>
+                    <th class="sortable-header" onclick="sortTable('masterTable', 2)">Grade <span class="sort-icon"></span></th>
+                    <th class="sortable-header" onclick="sortTable('masterTable', 3)">Last Name <span class="sort-icon"></span></th>
+                    <th class="sortable-header" onclick="sortTable('masterTable', 4)">First Name <span class="sort-icon"></span></th>
+                    <th class="sortable-header" onclick="sortTable('masterTable', 5)">Date <span class="sort-icon"></span></th>
+                    <th class="sortable-header" onclick="sortTable('masterTable', 6)">Time In <span class="sort-icon"></span></th>
+                    <th class="sortable-header" onclick="sortTable('masterTable', 7)">Time Out <span class="sort-icon"></span></th>
+                    <th class="sortable-header" onclick="sortTable('masterTable', 8)">Elapsed Time <span class="sort-icon"></span></th>
+                </tr>
+            </thead>
+            <tbody id="masterBody">
+                <tr><td colspan="9" style="text-align:center;">No data loaded.</td></tr>
+            </tbody>
+        </table>
+    </div>
+
+    <!-- SUMMARY TAB -->
+    <div id="summaryTab" class="tab-content">
+        <!-- Pagination Controls for Summary -->
+        <div class="pagination-controls" id="summaryPagination" style="display:none;">
+            <label>Rows per page: 
+                <select onchange="changeLimit('summaryTable', this.value)">
+                    <option value="10" selected>10</option>
+                    <option value="50">50</option>
+                    <option value="100">100</option>
+                    <option value="all">All</option>
+                </select>
+            </label>
+            <div>
+                <button id="sBtnFirst" onclick="changePage('summaryTable', 'first')">&laquo;</button>
+                <button id="sBtnPrev" onclick="changePage('summaryTable', 'prev')">&lsaquo;</button>
+                <span class="page-info" id="summaryPageInfo">Page 1 of 1</span>
+                <button id="sBtnNext" onclick="changePage('summaryTable', 'next')">&rsaquo;</button>
+                <button id="sBtnLast" onclick="changePage('summaryTable', 'last')">&raquo;</button>
+            </div>
+        </div>
+
+        <table id="summaryTable">
+            <thead>
+                <tr>
+                    <th class="row-num-col">#</th>
+                    <th class="sortable-header" onclick="sortTable('summaryTable', 1)">Student ID <span class="sort-icon"></span></th>
+                    <th class="sortable-header" onclick="sortTable('summaryTable', 2)">Grade <span class="sort-icon"></span></th>
+                    <th class="sortable-header" onclick="sortTable('summaryTable', 3)">Last Name <span class="sort-icon"></span></th>
+                    <th class="sortable-header" onclick="sortTable('summaryTable', 4)">First Name <span class="sort-icon"></span></th>
+                    <th class="sortable-header" onclick="sortTable('summaryTable', 5)">Total Time (HH:MM) <span class="sort-icon"></span></th>
+                    <th class="sortable-header" onclick="sortTable('summaryTable', 6)">Total Days <span class="sort-icon"></span></th>
+                </tr>
+            </thead>
+            <tbody id="summaryBody">
+                <tr><td colspan="7" style="text-align:center;">No data loaded.</td></tr>
+            </tbody>
+        </table>
+    </div>
+
+</body>
+</html>
