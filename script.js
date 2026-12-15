@@ -23,8 +23,8 @@ let pageState = {
 };
 
 // Column Key Mappings
-const masterKeys = [null, 'id', 'grade', 'lastName', 'firstName', 'date', 'timeIn', 'timeOut', 'elapsedTime'];
-const summaryKeys = [null, 'id', 'grade', 'lastName', 'firstName', 'totalMinutes', 'totalDays'];
+const masterKeys = [null, 'id', 'grade', 'lastName', 'firstName', 'date', 'timeIn', 'timeOut', 'elapsedHours'];
+const summaryKeys = [null, 'id', 'grade', 'lastName', 'firstName', 'totalHours', 'totalDays'];
 
 // --- THEME COMBINATION TOGGLE (4 STATES) --- //
 function updateTheme() {
@@ -77,23 +77,15 @@ function normalizeDateKey(dateStr) {
     return str.toLowerCase();
 }
 
-function parseElapsedToMinutes(elapsedStr) {
+// Parse elapsed duration into whole number hours, rounded down (ignoring minutes & seconds)
+function parseElapsedToWholeHours(elapsedStr) {
     if (!elapsedStr) return 0;
     if (typeof elapsedStr === 'number') {
-        return elapsedStr * 24 * 60;
+        return Math.max(0, Math.floor(elapsedStr * 24 + 1e-9));
     }
     const parts = String(elapsedStr).trim().split(':');
-    let hours = 0, mins = 0, secs = 0;
-    if (parts.length >= 1) hours = parseInt(parts[0], 10) || 0;
-    if (parts.length >= 2) mins = parseInt(parts[1], 10) || 0;
-    if (parts.length >= 3) secs = parseInt(parts[2], 10) || 0;
-    return hours * 60 + mins + (secs / 60);
-}
-
-function minutesToHHMM(totalMins) {
-    const h = Math.floor(totalMins / 60);
-    const m = Math.floor(totalMins % 60);
-    return `${h}:${m.toString().padStart(2, '0')}`;
+    const hours = parseInt(parts[0], 10);
+    return isNaN(hours) ? 0 : Math.max(0, hours);
 }
 
 // File Upload Handler
@@ -148,7 +140,7 @@ document.getElementById('fileUpload').addEventListener('change', function(e) {
                 date: arrivedInfo.date,
                 timeIn: arrivedInfo.time,
                 timeOut: leftInfo.time,
-                elapsedTime: elapsedRaw
+                elapsedHours: parseElapsedToWholeHours(elapsedRaw)
             });
         });
 
@@ -258,15 +250,15 @@ function renderMaster() {
 
     let displayData = [...filteredData];
 
-    // Evaluate Filtered Stats if a Lookup is active
+    // Evaluate Filtered Stats using whole-hour values if a Lookup is active
     if (currentLookup.value !== '') {
-        let totalMinutes = 0;
+        let totalHours = 0;
         let uniqueDates = new Set();
         displayData.forEach(row => {
-            totalMinutes += parseElapsedToMinutes(row.elapsedTime);
+            totalHours += row.elapsedHours;
             if (row.date) uniqueDates.add(normalizeDateKey(row.date));
         });
-        document.getElementById('masterTotalTime').innerText = minutesToHHMM(totalMinutes);
+        document.getElementById('masterTotalTime').innerText = totalHours;
         document.getElementById('masterTotalDays').innerText = uniqueDates.size;
         statsBox.style.display = 'block';
     } else {
@@ -303,7 +295,7 @@ function renderMaster() {
             <td>${row.date}</td>
             <td>${row.timeIn}</td>
             <td>${row.timeOut}</td>
-            <td>${row.elapsedTime}</td>
+            <td>${row.elapsedHours}</td>
         `;
         tbody.appendChild(tr);
     });
@@ -323,7 +315,7 @@ function renderSummary() {
         return;
     }
 
-    // Aggregate (already deduplicated to 1 entry per user per date)
+    // Aggregate whole hours per user (already deduplicated to 1 entry per user per date)
     const aggregated = {};
     filteredData.forEach(row => {
         const id = row.id;
@@ -334,11 +326,11 @@ function renderSummary() {
                 grade: row.grade,
                 lastName: row.lastName,
                 firstName: row.firstName,
-                totalMinutes: 0,
+                totalHours: 0,
                 uniqueDates: new Set()
             };
         }
-        aggregated[id].totalMinutes += parseElapsedToMinutes(row.elapsedTime);
+        aggregated[id].totalHours += row.elapsedHours;
         if (row.date) aggregated[id].uniqueDates.add(normalizeDateKey(row.date));
     });
 
@@ -375,7 +367,7 @@ function renderSummary() {
             <td>${user.grade}</td>
             <td>${user.lastName}</td>
             <td>${user.firstName}</td>
-            <td>${minutesToHHMM(user.totalMinutes)}</td>
+            <td>${user.totalHours}</td>
             <td>${user.totalDays}</td>
         `;
         tbody.appendChild(tr);
@@ -422,7 +414,7 @@ function exportCurrentViewCSV() {
     let rows = [];
 
     if (isMaster) {
-        headers = ['Student ID', 'Grade', 'Last Name', 'First Name', 'Date', 'Time In', 'Time Out', 'Elapsed Time'];
+        headers = ['Student ID', 'Grade', 'Last Name', 'First Name', 'Date', 'Time In', 'Time Out', 'Elapsed Time (Hours)'];
         rows = dataToExport.map(row => [
             row.id,
             row.grade,
@@ -431,16 +423,16 @@ function exportCurrentViewCSV() {
             row.date,
             row.timeIn,
             row.timeOut,
-            row.elapsedTime
+            row.elapsedHours
         ]);
     } else {
-        headers = ['Student ID', 'Grade', 'Last Name', 'First Name', 'Total Time (HH:MM)', 'Total Days'];
+        headers = ['Student ID', 'Grade', 'Last Name', 'First Name', 'Total Time (Hours)', 'Total Days'];
         rows = dataToExport.map(user => [
             user.id,
             user.grade,
             user.lastName,
             user.firstName,
-            minutesToHHMM(user.totalMinutes),
+            user.totalHours,
             user.totalDays
         ]);
     }
@@ -529,9 +521,6 @@ function parseValueForSort(val) {
     }
     if (/^\d{1,2}\/\d{1,2}\/\d{4}$/.test(val)) {
         return new Date(val).getTime();
-    }
-    if (/^\d+:\d+(:\d+)?$/.test(val)) {
-        return parseElapsedToMinutes(val);
     }
     if (/(AM|PM)$/i.test(val)) {
         let dummyDate = new Date("01/01/2000 " + val);
