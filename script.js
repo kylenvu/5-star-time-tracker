@@ -30,9 +30,9 @@ let activeSorts = {
 
 // Pagination Tracking
 let pageState = {
-    masterTable: { page: 1, limit: 10, totalPages: 1 },
-    summaryTable: { page: 1, limit: 10, totalPages: 1 },
-    bankTable: { page: 1, limit: 10, totalPages: 1 }
+    masterTable: { page: 1, limit: 25, totalPages: 1 },
+    summaryTable: { page: 1, limit: 25, totalPages: 1 },
+    bankTable: { page: 1, limit: 25, totalPages: 1 }
 };
 
 // Column Key Mappings
