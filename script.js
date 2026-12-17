@@ -580,7 +580,7 @@ function renderBank() {
     let displayData = Object.values(aggregated).map((user, idx) => ({
         originalIndex: idx,
         ...user,
-        daysBanked: user.totalHours / rate
+        daysBanked: Math.floor(user.totalHours / rate)
     }));
 
     displayData = applyArraySort(displayData, 'bankTable', bankKeys);
