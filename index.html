@@ -70,6 +70,13 @@
                 Clear Lookup
             </button>
         </div>
+
+        <!-- Row 3: Session File Checkboxes (Visible across all tabs once files are uploaded) -->
+        <div id="uploadedFilesSection" class="uploaded-files-section" style="display:none;">
+            <div class="section-divider"></div>
+            <div class="uploaded-files-header"><strong>Included Files:</strong></div>
+            <div id="uploadedFilesList" class="uploaded-files-list"></div>
+        </div>
     </div>
 
     <!-- Tabs Navigation -->
@@ -87,7 +94,6 @@
                 <input type="file" id="fileUpload" multiple accept=".csv, application/vnd.openxmlformats-officedocument.spreadsheetml.sheet, application/vnd.ms-excel">
             </div>
             <div id="uploadStatus" class="upload-status" style="display:none;"></div>
-            <div id="uploadedFilesList" class="uploaded-files-list" style="display:none;"></div>
         </div>
         
         <!-- Stats visible when a Lookup is active -->
