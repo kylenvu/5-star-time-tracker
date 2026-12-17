@@ -40,8 +40,44 @@ const masterKeys = [null, 'id', 'grade', 'lastName', 'firstName', 'date', 'timeI
 const summaryKeys = [null, 'id', 'grade', 'lastName', 'firstName', 'totalHours', 'totalDays'];
 const bankKeys = [null, 'id', 'grade', 'lastName', 'firstName', 'daysBanked'];
 
+// --- ENSURE UPLOAD UI ELEMENTS EXIST (RESILIENT FALLBACK) --- //
+function ensureUploadUI() {
+    const fileInput = document.getElementById('fileUpload');
+    if (fileInput) {
+        fileInput.multiple = true;
+    }
+
+    if (!document.getElementById('uploadStatus')) {
+        const uploadSection = document.querySelector('.upload-section');
+        if (uploadSection) {
+            const statusDiv = document.createElement('div');
+            statusDiv.id = 'uploadStatus';
+            statusDiv.className = 'upload-status';
+            statusDiv.style.display = 'none';
+            uploadSection.appendChild(statusDiv);
+        }
+    }
+
+    if (!document.getElementById('uploadedFilesList')) {
+        const headerControls = document.querySelector('.header-controls');
+        if (headerControls) {
+            const section = document.createElement('div');
+            section.id = 'uploadedFilesSection';
+            section.className = 'uploaded-files-section';
+            section.style.display = 'none';
+            section.innerHTML = `
+                <div class="section-divider"></div>
+                <div class="uploaded-files-header"><strong>Included Files:</strong></div>
+                <div id="uploadedFilesList" class="uploaded-files-list"></div>
+            `;
+            headerControls.appendChild(section);
+        }
+    }
+}
+
 // --- CONFIG LOADER --- //
 async function loadConfig() {
+    ensureUploadUI();
     const input = document.getElementById('hoursPerBankedDayInput');
     try {
         const response = await fetch('config.json', { cache: 'no-store' });
@@ -105,9 +141,10 @@ function updateTheme() {
 
 // --- HELPERS --- //
 function getProp(obj, keyName) {
-    const lowerKey = keyName.toLowerCase();
+    const target = keyName.trim().toLowerCase();
     for (let k in obj) {
-        if (k.toLowerCase() === lowerKey) return obj[k];
+        const cleaned = k.replace(/^\uFEFF/, '').trim().toLowerCase();
+        if (cleaned === target) return obj[k];
     }
     return '';
 }
@@ -214,6 +251,7 @@ function formatDaysBanked(val) {
 }
 
 function showUploadStatus(message) {
+    ensureUploadUI();
     const statusEl = document.getElementById('uploadStatus');
     if (!statusEl) return;
     if (!message) {
@@ -257,7 +295,6 @@ function readSpreadsheetFile(file) {
                     if (!isBlankLeft) {
                         const leftParsed = parseDateTime(leftRaw);
                         if (!leftParsed || leftParsed.ms < arrivedParsed.ms) {
-                            // Reject invalid rows where Left is unparseable or earlier than Arrived
                             invalidCount++;
                             return;
                         }
@@ -266,9 +303,9 @@ function readSpreadsheetFile(file) {
 
                     parsedRows.push({
                         id: studentId,
-                        grade: getProp(row, 'Grade'),
-                        lastName: getProp(row, 'Last Name'),
-                        firstName: getProp(row, 'First Name'),
+                        grade: String(getProp(row, 'Grade')).trim(),
+                        lastName: String(getProp(row, 'Last Name')).trim(),
+                        firstName: String(getProp(row, 'First Name')).trim(),
                         dateKey: arrivedParsed.dateKey,
                         date: arrivedParsed.dateStr,
                         startMs: arrivedParsed.ms,
@@ -288,7 +325,30 @@ function readSpreadsheetFile(file) {
     });
 }
 
+function findIdNameConflicts(existingFiles, newRows) {
+    const existingNameById = new Map();
+    existingFiles.forEach(f => {
+        f.rows.forEach(r => {
+            const key = r.id.toLowerCase();
+            if (!existingNameById.has(key)) {
+                existingNameById.set(key, `${r.firstName} ${r.lastName}`.trim().toLowerCase());
+            }
+        });
+    });
+
+    const conflictingIds = new Set();
+    newRows.forEach(r => {
+        const key = r.id.toLowerCase();
+        const newName = `${r.firstName} ${r.lastName}`.trim().toLowerCase();
+        if (existingNameById.has(key) && existingNameById.get(key) !== newName) {
+            conflictingIds.add(r.id);
+        }
+    });
+    return conflictingIds;
+}
+
 document.getElementById('fileUpload').addEventListener('change', async function(e) {
+    ensureUploadUI();
     const files = Array.from(e.target.files || []);
     if (files.length === 0) return;
 
@@ -305,6 +365,8 @@ document.getElementById('fileUpload').addEventListener('change', async function(
 
         try {
             const result = await readSpreadsheetFile(file);
+            const conflicts = findIdNameConflicts(uploadedFiles, result.rows);
+
             uploadedFiles.push({
                 id: nextFileId++,
                 fileName: file.name,
@@ -313,13 +375,14 @@ document.getElementById('fileUpload').addEventListener('change', async function(
                 invalidCount: result.invalidCount
             });
 
-            if (result.invalidCount > 0) {
-                statusParts.push(
-                    `Added "${file.name}" (${result.rows.length} valid, ${result.invalidCount} invalid skipped).`
-                );
-            } else {
-                statusParts.push(`Added "${file.name}" (${result.rows.length} valid rows).`);
+            let msg = result.invalidCount > 0
+                ? `Added "${file.name}" (${result.rows.length} valid, ${result.invalidCount} invalid skipped).`
+                : `Added "${file.name}" (${result.rows.length} valid rows).`;
+
+            if (conflicts.size > 0) {
+                msg += ` Warning: ${conflicts.size} Student ID(s) matched an existing ID with a different name and were grouped by Student ID.`;
             }
+            statusParts.push(msg);
         } catch (err) {
             statusParts.push(`Could not parse "${file.name}".`);
         }
@@ -338,16 +401,18 @@ document.getElementById('fileUpload').addEventListener('change', async function(
 });
 
 function renderUploadedFilesList() {
+    ensureUploadUI();
+    const section = document.getElementById('uploadedFilesSection');
     const container = document.getElementById('uploadedFilesList');
     if (!container) return;
 
     if (uploadedFiles.length === 0) {
-        container.style.display = 'none';
+        if (section) section.style.display = 'none';
         container.innerHTML = '';
         return;
     }
 
-    container.style.display = 'flex';
+    if (section) section.style.display = 'flex';
     container.innerHTML = '';
 
     uploadedFiles.forEach(fileObj => {
@@ -690,7 +755,6 @@ function renderSummary() {
         return;
     }
 
-    // Sum per-day floored whole hours and count unique calendar days per user
     const aggregated = {};
     dailyTotalsList.forEach(entry => {
         const id = entry.id;
