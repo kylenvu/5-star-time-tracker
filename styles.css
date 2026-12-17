@@ -1,1178 +1,741 @@
-// Session-based file registry: { id, fileName, included, rows, invalidCount }
-let uploadedFiles = [];
-let nextFileId = 1;
+/* =========================================================
+   THEME VARIABLES (4 COMBINATIONS: Light/Dark x Standard/HC)
+   ========================================================= */
+:root {
+    /* 1. Light Mode + Standard Contrast (Default) */
+    --bg-page: #f4f7f6;
+    --bg-surface: #ffffff;
+    --bg-subtle: #f8f9fa;
+    --bg-upload: #eef7ff;
+    --border-upload: #007bff;
+    --bg-stats: #e8f5e9;
+    --border-stats: #c8e6c9;
+    --text-main: #212529;
+    --text-muted: #555555;
+    --border-color: #dddddd;
+    --border-strong: #cccccc;
+    --border-width: 1px;
 
-// Processed datasets derived from included files
-let masterEntries = [];
-let dailyTotalsList = [];
-let currentMasterViewData = [];
-let currentSummaryViewData = [];
-let currentBankViewData = [];
-let currentBankDateKeys = [];
-let currentActiveTab = 'masterTab';
+    --tab-bg: #e0e0e0;
+    --tab-text: #333333;
+    --tab-hover: #d4d4d4;
+    --tab-active-bg: #007bff;
+    --tab-active-text: #ffffff;
+    --tab-border-bottom: #007bff;
 
-// Default loaded from config.json (fallback if opened directly via file://)
-let defaultHoursPerBankedDay = 6;
-let hoursPerBankedDay = defaultHoursPerBankedDay;
+    --th-bg: #f2f2f2;
+    --th-hover: #e0e0e0;
+    --row-odd-bg: #ffffff;
+    --row-even-bg: #f7f9fc;
+    --row-hover-bg: #eaf2fb;
 
-// Global Lookup State
-let currentLookup = {
-    type: null, // 'id' or 'name'
-    value: ''
-};
+    --btn-primary-bg: #007bff;
+    --btn-primary-hover: #0056b3;
+    --btn-primary-text: #ffffff;
+    --btn-secondary-bg: #6c757d;
+    --btn-secondary-hover: #5a6268;
+    --btn-secondary-text: #ffffff;
+    --btn-success-bg: #28a745;
+    --btn-success-hover: #218838;
+    --btn-success-text: #ffffff;
+    --btn-export-bg: #17a2b8;
+    --btn-export-hover: #138496;
+    --btn-export-text: #ffffff;
+    --btn-danger-bg: #dc3545;
+    --btn-danger-hover: #b02a37;
+    --btn-danger-text: #ffffff;
+    --btn-disabled-bg: #cccccc;
+    --btn-disabled-text: #666666;
 
-// Multi-column Sorting Tracking
-let activeSorts = {
-    masterTable: [],
-    summaryTable: [],
-    bankTable: []
-};
-
-// Pagination Tracking
-let pageState = {
-    masterTable: { page: 1, limit: 10, totalPages: 1 },
-    summaryTable: { page: 1, limit: 10, totalPages: 1 },
-    bankTable: { page: 1, limit: 10, totalPages: 1 }
-};
-
-// Column Key Mappings
-const masterKeys = [null, 'id', 'grade', 'lastName', 'firstName', 'date', 'timeIn', 'timeOut', 'elapsedMinutes'];
-const summaryKeys = [null, 'id', 'grade', 'lastName', 'firstName', 'totalHours', 'totalDays'];
-const bankKeys = [null, 'id', 'grade', 'lastName', 'firstName', 'daysBanked'];
-
-// --- ENSURE UPLOAD UI ELEMENTS EXIST (RESILIENT FALLBACK) --- //
-function ensureUploadUI() {
-    const fileInput = document.getElementById('fileUpload');
-    if (fileInput) {
-        fileInput.multiple = true;
-    }
-
-    if (!document.getElementById('uploadStatus')) {
-        const uploadSection = document.querySelector('.upload-section');
-        if (uploadSection) {
-            const statusDiv = document.createElement('div');
-            statusDiv.id = 'uploadStatus';
-            statusDiv.className = 'upload-status';
-            statusDiv.style.display = 'none';
-            uploadSection.appendChild(statusDiv);
-        }
-    }
-
-    if (!document.getElementById('uploadedFilesList')) {
-        const headerControls = document.querySelector('.header-controls');
-        if (headerControls) {
-            const section = document.createElement('div');
-            section.id = 'uploadedFilesSection';
-            section.className = 'uploaded-files-section';
-            section.style.display = 'none';
-            section.innerHTML = `
-                <div class="section-divider"></div>
-                <div class="uploaded-files-header"><strong>Included Files:</strong></div>
-                <div id="uploadedFilesList" class="uploaded-files-list"></div>
-            `;
-            headerControls.appendChild(section);
-        }
-    }
+    --accent-color: #007bff;
+    --badge-bg: #007bff;
+    --badge-text: #ffffff;
+    --input-bg: #ffffff;
+    --input-text: #212529;
+    --input-border: #cccccc;
+    --focus-outline: #0056b3;
+    --shadow: 0 2px 4px rgba(0,0,0,0.1);
+    --color-scheme: light;
 }
 
-// --- CONFIG LOADER --- //
-async function loadConfig() {
-    ensureUploadUI();
-    const input = document.getElementById('hoursPerBankedDayInput');
-    try {
-        const response = await fetch('config.json', { cache: 'no-store' });
-        if (response.ok) {
-            const config = await response.json();
-            const parsed = parseFloat(config.HOURS_PER_BANKED_DAY);
-            if (!isNaN(parsed) && parsed > 0) {
-                defaultHoursPerBankedDay = parsed;
-            }
-        }
-    } catch (err) {
-        console.warn('Could not load config.json; using fallback HOURS_PER_BANKED_DAY:', defaultHoursPerBankedDay);
-    }
+/* 2. Dark Mode + Standard Contrast */
+body.dark-mode {
+    --bg-page: #121417;
+    --bg-surface: #1e2227;
+    --bg-subtle: #262b32;
+    --bg-upload: #1b2838;
+    --border-upload: #4da3ff;
+    --bg-stats: #193322;
+    --border-stats: #2e6642;
+    --text-main: #e9ecef;
+    --text-muted: #adb5bd;
+    --border-color: #373d47;
+    --border-strong: #495057;
+    --border-width: 1px;
 
-    if (input && input.value.trim() === '') {
-        input.value = defaultHoursPerBankedDay;
-        hoursPerBankedDay = defaultHoursPerBankedDay;
-    }
+    --tab-bg: #2b3038;
+    --tab-text: #ced4da;
+    --tab-hover: #373e47;
+    --tab-active-bg: #2b7de9;
+    --tab-active-text: #ffffff;
+    --tab-border-bottom: #2b7de9;
+
+    --th-bg: #282d35;
+    --th-hover: #343a44;
+    --row-odd-bg: #1e2227;
+    --row-even-bg: #252a31;
+    --row-hover-bg: #2f3742;
+
+    --btn-primary-bg: #2b7de9;
+    --btn-primary-hover: #1b66c9;
+    --btn-primary-text: #ffffff;
+    --btn-secondary-bg: #495057;
+    --btn-secondary-hover: #5c636a;
+    --btn-secondary-text: #ffffff;
+    --btn-success-bg: #289642;
+    --btn-success-hover: #217a36;
+    --btn-success-text: #ffffff;
+    --btn-export-bg: #198fa3;
+    --btn-export-hover: #137383;
+    --btn-export-text: #ffffff;
+    --btn-danger-bg: #c93b47;
+    --btn-danger-hover: #a62b36;
+    --btn-danger-text: #ffffff;
+    --btn-disabled-bg: #343a40;
+    --btn-disabled-text: #6c757d;
+
+    --accent-color: #66b0ff;
+    --badge-bg: #2b7de9;
+    --badge-text: #ffffff;
+    --input-bg: #262b32;
+    --input-text: #e9ecef;
+    --input-border: #495057;
+    --focus-outline: #66b0ff;
+    --shadow: 0 2px 6px rgba(0,0,0,0.45);
+    --color-scheme: dark;
 }
 
-function handleHoursPerBankedDayChange() {
-    const input = document.getElementById('hoursPerBankedDayInput');
-    const rawVal = input.value.trim();
+/* 3. Light Mode + High Contrast */
+body.high-contrast {
+    --bg-page: #ffffff;
+    --bg-surface: #ffffff;
+    --bg-subtle: #f0f0f0;
+    --bg-upload: #ffffff;
+    --border-upload: #000000;
+    --bg-stats: #ffffcc;
+    --border-stats: #000000;
+    --text-main: #000000;
+    --text-muted: #000000;
+    --border-color: #000000;
+    --border-strong: #000000;
+    --border-width: 2px;
 
-    if (rawVal === '') {
-        hoursPerBankedDay = defaultHoursPerBankedDay;
-    } else {
-        const parsed = parseFloat(rawVal);
-        if (!isNaN(parsed) && parsed > 0) {
-            hoursPerBankedDay = parsed;
-        } else {
-            hoursPerBankedDay = defaultHoursPerBankedDay;
-            input.value = defaultHoursPerBankedDay;
-        }
-    }
+    --tab-bg: #ffffff;
+    --tab-text: #000000;
+    --tab-hover: #e0e0e0;
+    --tab-active-bg: #000000;
+    --tab-active-text: #ffffff;
+    --tab-border-bottom: #000000;
 
-    if (uploadedFiles.length > 0) {
-        renderBank();
-    }
+    --th-bg: #d9d9d9;
+    --th-hover: #bfbfbf;
+    --row-odd-bg: #ffffff;
+    --row-even-bg: #e6e6e6;
+    --row-hover-bg: #ffff99;
+
+    --btn-primary-bg: #0000cc;
+    --btn-primary-hover: #000088;
+    --btn-primary-text: #ffffff;
+    --btn-secondary-bg: #333333;
+    --btn-secondary-hover: #000000;
+    --btn-secondary-text: #ffffff;
+    --btn-success-bg: #005a00;
+    --btn-success-hover: #003d00;
+    --btn-success-text: #ffffff;
+    --btn-export-bg: #004c6d;
+    --btn-export-hover: #003147;
+    --btn-export-text: #ffffff;
+    --btn-danger-bg: #a30000;
+    --btn-danger-hover: #700000;
+    --btn-danger-text: #ffffff;
+    --btn-disabled-bg: #e0e0e0;
+    --btn-disabled-text: #595959;
+
+    --accent-color: #0000cc;
+    --badge-bg: #000000;
+    --badge-text: #ffffff;
+    --input-bg: #ffffff;
+    --input-text: #000000;
+    --input-border: #000000;
+    --focus-outline: #0000cc;
+    --shadow: none;
+    --color-scheme: light;
 }
 
-function ensureDefaultHoursPerBankedDay() {
-    const input = document.getElementById('hoursPerBankedDayInput');
-    if (input && input.value.trim() === '') {
-        input.value = defaultHoursPerBankedDay;
-        hoursPerBankedDay = defaultHoursPerBankedDay;
-        if (uploadedFiles.length > 0) {
-            renderBank();
-        }
-    }
+/* 4. Dark Mode + High Contrast */
+body.dark-mode.high-contrast {
+    --bg-page: #121316;
+    --bg-surface: #181a1f;
+    --bg-subtle: #21242b;
+    --bg-upload: #1c1f26;
+    --border-upload: #f2c94c;
+    --bg-stats: #192620;
+    --border-stats: #6fcf97;
+    --text-main: #f4f5f7;
+    --text-muted: #d5d9e2;
+    --border-color: #c2c8d4;
+    --border-strong: #e2e6ed;
+    --border-width: 2px;
+
+    --tab-bg: #181a1f;
+    --tab-text: #f4f5f7;
+    --tab-hover: #2a2e38;
+    --tab-active-bg: #f2c94c;
+    --tab-active-text: #121316;
+    --tab-border-bottom: #f2c94c;
+
+    --th-bg: #262a33;
+    --th-hover: #333845;
+    --row-odd-bg: #181a1f;
+    --row-even-bg: #22262e;
+    --row-hover-bg: #333022;
+
+    --btn-primary-bg: #f2c94c;
+    --btn-primary-hover: #e0b638;
+    --btn-primary-text: #121316;
+    --btn-secondary-bg: #d0d5dd;
+    --btn-secondary-hover: #b8bfc9;
+    --btn-secondary-text: #121316;
+    --btn-success-bg: #6fcf97;
+    --btn-success-hover: #57b87f;
+    --btn-success-text: #121316;
+    --btn-export-bg: #56ccf2;
+    --btn-export-hover: #3bb8e0;
+    --btn-export-text: #121316;
+    --btn-danger-bg: #eb7a7a;
+    --btn-danger-hover: #e05c5c;
+    --btn-danger-text: #121316;
+    --btn-disabled-bg: #23262e;
+    --btn-disabled-text: #8c93a0;
+
+    --accent-color: #f2c94c;
+    --badge-bg: #f2c94c;
+    --badge-text: #121316;
+    --input-bg: #14161a;
+    --input-text: #f4f5f7;
+    --input-border: #c2c8d4;
+    --focus-outline: #f2c94c;
+    --shadow: none;
+    --color-scheme: dark;
 }
 
-// --- THEME COMBINATION TOGGLE (4 STATES) --- //
-function updateTheme() {
-    const isDark = document.getElementById('darkModeToggle').checked;
-    const isHighContrast = document.getElementById('highContrastToggle').checked;
-
-    document.body.classList.toggle('dark-mode', isDark);
-    document.body.classList.toggle('high-contrast', isHighContrast);
+/* =========================================================
+   BASE & COMPONENT STYLES
+   ========================================================= */
+body {
+    font-family: Arial, sans-serif;
+    margin: 20px;
+    background-color: var(--bg-page);
+    color: var(--text-main);
+    color-scheme: var(--color-scheme);
+    transition: background-color 0.15s, color 0.15s;
 }
 
-// --- HELPERS --- //
-function getProp(obj, keyName) {
-    const target = keyName.trim().toLowerCase();
-    for (let k in obj) {
-        const cleaned = k.replace(/^\uFEFF/, '').trim().toLowerCase();
-        if (cleaned === target) return obj[k];
-    }
-    return '';
+.header-controls {
+    background: var(--bg-surface);
+    padding: 15px;
+    border-radius: 5px;
+    border: var(--border-width) solid var(--border-color);
+    box-shadow: var(--shadow);
+    margin-bottom: 20px;
+    display: flex;
+    flex-direction: column;
+    gap: 15px;
 }
 
-function formatStudentId(idVal) {
-    if (idVal === null || idVal === undefined) return '';
-    const trimmed = String(idVal).trim();
-    if (!trimmed) return '';
-    if (/^\d+$/.test(trimmed)) {
-        return trimmed.padStart(6, '0');
-    }
-    return trimmed;
+.control-row {
+    display: flex;
+    align-items: center;
+    gap: 15px;
+    width: 100%;
+    flex-wrap: wrap;
 }
 
-function parseDateTime(dtStr) {
-    if (!dtStr) return null;
-    const str = String(dtStr).trim();
-    if (!str) return null;
-
-    const d = new Date(str);
-    if (isNaN(d.getTime())) return null;
-
-    const yr = d.getFullYear();
-    const mo = String(d.getMonth() + 1).padStart(2, '0');
-    const da = String(d.getDate()).padStart(2, '0');
-
-    return {
-        ms: d.getTime(),
-        dateKey: `${yr}-${mo}-${da}`,
-        dateStr: `${mo}/${da}/${yr}`,
-        timeStr: formatTimeFromMs(d.getTime())
-    };
+.section-divider {
+    border-top: var(--border-width) solid var(--border-color);
+    width: 100%;
 }
 
-function formatTimeFromMs(ms) {
-    const d = new Date(ms);
-    if (isNaN(d.getTime())) return '';
-    return d.toLocaleTimeString('en-US', { hour: '2-digit', minute: '2-digit' });
+.divider {
+    border-left: 2px solid var(--border-strong);
+    height: 30px;
+    margin: 0 10px;
 }
 
-function minutesToHHMM(totalMins) {
-    const safeMins = Math.max(0, Math.floor(totalMins));
-    const h = Math.floor(safeMins / 60);
-    const m = safeMins % 60;
-    return `${h}:${String(m).padStart(2, '0')}`;
+.theme-toggles {
+    display: flex;
+    align-items: center;
+    gap: 15px;
+    padding: 6px 12px;
+    background-color: var(--bg-subtle);
+    border: var(--border-width) solid var(--border-color);
+    border-radius: 4px;
 }
 
-function formatDateKeyForHeader(dateKey) {
-    const parts = dateKey.split('-');
-    if (parts.length === 3) {
-        return `${parts[1]}/${parts[2]}/${parts[0]}`;
-    }
-    return dateKey;
+.theme-toggles label {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    cursor: pointer;
+    font-weight: bold;
+    user-select: none;
 }
 
-function parseLocalDateFromKey(dateKey) {
-    const [yr, mo, da] = dateKey.split('-').map(Number);
-    return new Date(yr, mo - 1, da, 0, 0, 0, 0);
+/* TAB STYLING */
+.tabs {
+    display: flex;
+    border-bottom: 3px solid var(--tab-border-bottom);
+    margin-bottom: 20px;
+    gap: 6px;
 }
 
-function toDateKeyFromDate(d) {
-    const yr = d.getFullYear();
-    const mo = String(d.getMonth() + 1).padStart(2, '0');
-    const da = String(d.getDate()).padStart(2, '0');
-    return `${yr}-${mo}-${da}`;
+.tab-btn {
+    padding: 10px 20px;
+    cursor: pointer;
+    background-color: var(--tab-bg);
+    color: var(--tab-text);
+    border: var(--border-width) solid var(--border-strong);
+    border-bottom: none;
+    border-radius: 5px 5px 0 0;
+    font-size: 16px;
+    font-weight: bold;
+    transition: background-color 0.15s, color 0.15s;
 }
 
-function generateDateRangeKeys(startKey, endKey) {
-    const keys = [];
-    if (!startKey || !endKey) return keys;
-    const start = parseLocalDateFromKey(startKey);
-    const end = parseLocalDateFromKey(endKey);
-    if (isNaN(start.getTime()) || isNaN(end.getTime()) || start > end) return keys;
-
-    const current = new Date(start);
-    while (current <= end) {
-        keys.push(toDateKeyFromDate(current));
-        current.setDate(current.getDate() + 1);
-    }
-    return keys;
+.tab-btn:hover {
+    background-color: var(--tab-hover);
 }
 
-function getBankDateKeys() {
-    const showAll = document.getElementById('showAllDates').checked;
-    const startStr = document.getElementById('startDate').value;
-    const endStr = document.getElementById('endDate').value;
-
-    if (!showAll && startStr && endStr) {
-        return generateDateRangeKeys(startStr, endStr);
-    }
-
-    const validDateKeys = masterEntries
-        .map(row => row.dateKey)
-        .filter(k => /^\d{4}-\d{2}-\d{2}$/.test(k))
-        .sort();
-
-    if (validDateKeys.length === 0) return [];
-    return generateDateRangeKeys(validDateKeys[0], validDateKeys[validDateKeys.length - 1]);
+.tab-btn.active {
+    background-color: var(--tab-active-bg);
+    color: var(--tab-active-text);
+    border-color: var(--tab-border-bottom);
 }
 
-function formatDaysBanked(val) {
-    if (isNaN(val)) return '0';
-    return Math.floor(val).toString();
+.tab-content {
+    display: none;
+    background: var(--bg-surface);
+    padding: 20px;
+    border: var(--border-width) solid var(--border-color);
+    border-radius: 0 5px 5px 5px;
+    box-shadow: var(--shadow);
 }
 
-function showUploadStatus(message) {
-    ensureUploadUI();
-    const statusEl = document.getElementById('uploadStatus');
-    if (!statusEl) return;
-    if (!message) {
-        statusEl.style.display = 'none';
-        statusEl.textContent = '';
-        return;
-    }
-    statusEl.textContent = message;
-    statusEl.style.display = 'block';
+.tab-content.active {
+    display: block;
 }
 
-// --- MULTI-FILE UPLOAD & SESSION REGISTRY --- //
-function readSpreadsheetFile(file) {
-    return new Promise((resolve, reject) => {
-        const reader = new FileReader();
-        reader.onload = function(evt) {
-            try {
-                const data = new Uint8Array(evt.target.result);
-                const workbook = XLSX.read(data, { type: 'array' });
-                const firstSheetName = workbook.SheetNames[0];
-                const worksheet = workbook.Sheets[firstSheetName];
-                const rawSheetData = XLSX.utils.sheet_to_json(worksheet, { raw: false });
-
-                const parsedRows = [];
-                let invalidCount = 0;
-
-                rawSheetData.forEach(row => {
-                    const studentId = formatStudentId(getProp(row, 'ID') || getProp(row, 'Student ID'));
-                    const arrivedRaw = getProp(row, 'Arrived');
-                    const leftRaw = getProp(row, 'Left');
-
-                    const arrivedParsed = parseDateTime(arrivedRaw);
-                    if (!studentId || !arrivedParsed) {
-                        invalidCount++;
-                        return;
-                    }
-
-                    const isBlankLeft = !leftRaw || String(leftRaw).trim() === '';
-                    let endMs = arrivedParsed.ms;
-
-                    if (!isBlankLeft) {
-                        const leftParsed = parseDateTime(leftRaw);
-                        if (!leftParsed || leftParsed.ms < arrivedParsed.ms) {
-                            invalidCount++;
-                            return;
-                        }
-                        endMs = leftParsed.ms;
-                    }
-
-                    parsedRows.push({
-                        id: studentId,
-                        grade: String(getProp(row, 'Grade')).trim(),
-                        lastName: String(getProp(row, 'Last Name')).trim(),
-                        firstName: String(getProp(row, 'First Name')).trim(),
-                        dateKey: arrivedParsed.dateKey,
-                        date: arrivedParsed.dateStr,
-                        startMs: arrivedParsed.ms,
-                        endMs: endMs,
-                        isBlankLeft: isBlankLeft,
-                        sourceFile: file.name
-                    });
-                });
-
-                resolve({ rows: parsedRows, invalidCount: invalidCount });
-            } catch (err) {
-                reject(err);
-            }
-        };
-        reader.onerror = () => reject(new Error('Failed to read file.'));
-        reader.readAsArrayBuffer(file);
-    });
+/* UPLOAD & SESSION FILE LIST */
+.upload-section {
+    margin-bottom: 20px;
+    padding: 15px;
+    background-color: var(--bg-upload);
+    border: 2px dashed var(--border-upload);
+    border-radius: 5px;
+    display: flex;
+    flex-direction: column;
+    gap: 10px;
 }
 
-function findIdNameConflicts(existingFiles, newRows) {
-    const existingNameById = new Map();
-    existingFiles.forEach(f => {
-        f.rows.forEach(r => {
-            const key = r.id.toLowerCase();
-            if (!existingNameById.has(key)) {
-                existingNameById.set(key, `${r.firstName} ${r.lastName}`.trim().toLowerCase());
-            }
-        });
-    });
-
-    const conflictingIds = new Set();
-    newRows.forEach(r => {
-        const key = r.id.toLowerCase();
-        const newName = `${r.firstName} ${r.lastName}`.trim().toLowerCase();
-        if (existingNameById.has(key) && existingNameById.get(key) !== newName) {
-            conflictingIds.add(r.id);
-        }
-    });
-    return conflictingIds;
+.upload-row {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    flex-wrap: wrap;
 }
 
-document.getElementById('fileUpload').addEventListener('change', async function(e) {
-    ensureUploadUI();
-    const files = Array.from(e.target.files || []);
-    if (files.length === 0) return;
-
-    const statusParts = [];
-
-    for (const file of files) {
-        const duplicate = uploadedFiles.some(
-            f => f.fileName.toLowerCase() === file.name.toLowerCase()
-        );
-        if (duplicate) {
-            statusParts.push(`Skipped duplicate file "${file.name}".`);
-            continue;
-        }
-
-        try {
-            const result = await readSpreadsheetFile(file);
-            const conflicts = findIdNameConflicts(uploadedFiles, result.rows);
-
-            uploadedFiles.push({
-                id: nextFileId++,
-                fileName: file.name,
-                included: true,
-                rows: result.rows,
-                invalidCount: result.invalidCount
-            });
-
-            let msg = result.invalidCount > 0
-                ? `Added "${file.name}" (${result.rows.length} valid, ${result.invalidCount} invalid skipped).`
-                : `Added "${file.name}" (${result.rows.length} valid rows).`;
-
-            if (conflicts.size > 0) {
-                msg += ` Warning: ${conflicts.size} Student ID(s) matched an existing ID with a different name and were grouped by Student ID.`;
-            }
-            statusParts.push(msg);
-        } catch (err) {
-            statusParts.push(`Could not parse "${file.name}".`);
-        }
-    }
-
-    // Clear input so removed files can be re-uploaded immediately under the same name
-    e.target.value = '';
-
-    showUploadStatus(statusParts.join(' '));
-    renderUploadedFilesList();
-
-    pageState.masterTable.page = 1;
-    pageState.summaryTable.page = 1;
-    pageState.bankTable.page = 1;
-    processData();
-});
-
-function renderUploadedFilesList() {
-    ensureUploadUI();
-    const section = document.getElementById('uploadedFilesSection');
-    const container = document.getElementById('uploadedFilesList');
-    if (!container) return;
-
-    if (uploadedFiles.length === 0) {
-        if (section) section.style.display = 'none';
-        container.innerHTML = '';
-        return;
-    }
-
-    if (section) section.style.display = 'flex';
-    container.innerHTML = '';
-
-    uploadedFiles.forEach(fileObj => {
-        const item = document.createElement('div');
-        item.className = 'uploaded-file-item';
-
-        const label = document.createElement('label');
-        label.className = 'uploaded-file-label';
-
-        const checkbox = document.createElement('input');
-        checkbox.type = 'checkbox';
-        checkbox.checked = fileObj.included;
-        checkbox.addEventListener('change', () => toggleFileIncluded(fileObj.id, checkbox.checked));
-
-        const nameSpan = document.createElement('span');
-        nameSpan.innerHTML = `<strong>${escapeHtml(fileObj.fileName)}</strong>`;
-
-        const metaSpan = document.createElement('span');
-        metaSpan.className = 'file-meta';
-        metaSpan.textContent = fileObj.invalidCount > 0
-            ? `(${fileObj.rows.length} valid, ${fileObj.invalidCount} skipped)`
-            : `(${fileObj.rows.length} valid)`;
-
-        label.appendChild(checkbox);
-        label.appendChild(nameSpan);
-        label.appendChild(metaSpan);
-
-        const removeBtn = document.createElement('button');
-        removeBtn.type = 'button';
-        removeBtn.className = 'btn-remove-file';
-        removeBtn.textContent = 'Remove';
-        removeBtn.addEventListener('click', () => removeUploadedFile(fileObj.id));
-
-        item.appendChild(label);
-        item.appendChild(removeBtn);
-        container.appendChild(item);
-    });
+.upload-status {
+    padding: 8px 12px;
+    background-color: var(--bg-surface);
+    border: var(--border-width) solid var(--border-color);
+    border-radius: 4px;
+    font-size: 14px;
 }
 
-function escapeHtml(str) {
-    return String(str)
-        .replace(/&/g, '&amp;')
-        .replace(/</g, '&lt;')
-        .replace(/>/g, '&gt;')
-        .replace(/"/g, '&quot;')
-        .replace(/'/g, '&#39;');
+.uploaded-files-section {
+    display: flex;
+    flex-direction: column;
+    gap: 10px;
+    width: 100%;
 }
 
-function toggleFileIncluded(fileId, isIncluded) {
-    const fileObj = uploadedFiles.find(f => f.id === fileId);
-    if (!fileObj) return;
-    fileObj.included = isIncluded;
-
-    pageState.masterTable.page = 1;
-    pageState.summaryTable.page = 1;
-    pageState.bankTable.page = 1;
-    processData();
+.uploaded-files-header {
+    font-size: 14px;
 }
 
-function removeUploadedFile(fileId) {
-    const idx = uploadedFiles.findIndex(f => f.id === fileId);
-    if (idx === -1) return;
-    const removedName = uploadedFiles[idx].fileName;
-    uploadedFiles.splice(idx, 1);
-
-    const fileInput = document.getElementById('fileUpload');
-    if (fileInput) fileInput.value = '';
-
-    showUploadStatus(`Removed "${removedName}".`);
-    renderUploadedFilesList();
-
-    pageState.masterTable.page = 1;
-    pageState.summaryTable.page = 1;
-    pageState.bankTable.page = 1;
-    processData();
+.uploaded-files-list {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 8px;
 }
 
-// --- GLOBAL LOOKUP LOGIC --- //
-function applyLookup(type) {
-    if (type === 'id') {
-        currentLookup.type = 'id';
-        currentLookup.value = document.getElementById('searchIdInput').value.trim().toLowerCase();
-        document.getElementById('searchNameInput').value = '';
-    } else if (type === 'name') {
-        currentLookup.type = 'name';
-        currentLookup.value = document.getElementById('searchNameInput').value.trim().toLowerCase();
-        document.getElementById('searchIdInput').value = '';
-    }
-    
-    pageState.masterTable.page = 1;
-    pageState.summaryTable.page = 1;
-    pageState.bankTable.page = 1;
-    
-    processData();
+.uploaded-file-item {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 10px;
+    padding: 6px 10px;
+    background-color: var(--bg-subtle);
+    border: var(--border-width) solid var(--border-color);
+    border-radius: 4px;
 }
 
-function clearLookup() {
-    currentLookup = { type: null, value: '' };
-    document.getElementById('searchIdInput').value = '';
-    document.getElementById('searchNameInput').value = '';
-    
-    pageState.masterTable.page = 1;
-    pageState.summaryTable.page = 1;
-    pageState.bankTable.page = 1;
-    
-    processData();
+.uploaded-file-label {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    cursor: pointer;
+    user-select: none;
 }
 
-// --- DATA MERGING, DEDUPLICATION & FILTERING --- //
-function processData() {
-    const showAll = document.getElementById('showAllDates').checked;
-    const startStr = document.getElementById('startDate').value;
-    const endStr = document.getElementById('endDate').value;
-
-    // 1. Collect all rows from checked/included files
-    const activeRows = [];
-    uploadedFiles.forEach(fileObj => {
-        if (fileObj.included) {
-            fileObj.rows.forEach(row => activeRows.push(row));
-        }
-    });
-
-    // 2. Apply Date Range & Global Lookup filters
-    const filteredRawRows = activeRows.filter(row => {
-        if (!showAll && startStr && endStr) {
-            if (!row.dateKey || row.dateKey < startStr || row.dateKey > endStr) {
-                return false;
-            }
-        }
-
-        if (currentLookup.type === 'id' && currentLookup.value !== '') {
-            const formattedQuery = formatStudentId(currentLookup.value).toLowerCase();
-            if (
-                String(row.id).toLowerCase() !== currentLookup.value &&
-                String(row.id).toLowerCase() !== formattedQuery
-            ) {
-                return false;
-            }
-        } else if (currentLookup.type === 'name' && currentLookup.value !== '') {
-            const query = currentLookup.value;
-            const fName = String(row.firstName).toLowerCase();
-            const lName = String(row.lastName).toLowerCase();
-            if (!fName.includes(query) && !lName.includes(query)) return false;
-        }
-
-        return true;
-    });
-
-    // 3. Group by (Student ID + Calendar Date)
-    const groupedByUserDate = {};
-    filteredRawRows.forEach(row => {
-        const key = `${row.id.toLowerCase()}|${row.dateKey}`;
-        if (!groupedByUserDate[key]) {
-            groupedByUserDate[key] = {
-                validShifts: [],
-                blankShifts: []
-            };
-        }
-        if (row.isBlankLeft) {
-            groupedByUserDate[key].blankShifts.push(row);
-        } else {
-            groupedByUserDate[key].validShifts.push(row);
-        }
-    });
-
-    // 4. Resolve overlaps, back-to-back shifts, blank Left entries, and per-day flooring
-    masterEntries = [];
-    dailyTotalsList = [];
-
-    Object.values(groupedByUserDate).forEach(group => {
-        if (group.validShifts.length > 0) {
-            // Valid entries supersede any blank-Left entries on the same calendar day
-            const sortedShifts = group.validShifts.slice().sort((a, b) => {
-                if (a.startMs !== b.startMs) return a.startMs - b.startMs;
-                return a.endMs - b.endMs;
-            });
-
-            // Merge overlapping and back-to-back shifts (handles chained overlaps)
-            const merged = [];
-            sortedShifts.forEach(shift => {
-                if (merged.length === 0) {
-                    merged.push({ ...shift });
-                } else {
-                    const prev = merged[merged.length - 1];
-                    if (shift.startMs <= prev.endMs) {
-                        prev.endMs = Math.max(prev.endMs, shift.endMs);
-                    } else {
-                        merged.push({ ...shift });
-                    }
-                }
-            });
-
-            let dayTotalMinutes = 0;
-            merged.forEach(shift => {
-                const elapsedMinutes = Math.max(0, Math.floor((shift.endMs - shift.startMs) / 60000));
-                dayTotalMinutes += elapsedMinutes;
-                masterEntries.push({
-                    originalIndex: masterEntries.length,
-                    id: shift.id,
-                    grade: shift.grade,
-                    lastName: shift.lastName,
-                    firstName: shift.firstName,
-                    date: shift.date,
-                    dateKey: shift.dateKey,
-                    timeIn: formatTimeFromMs(shift.startMs),
-                    timeOut: formatTimeFromMs(shift.endMs),
-                    elapsedMinutes: elapsedMinutes,
-                    elapsedDisplay: minutesToHHMM(elapsedMinutes)
-                });
-            });
-
-            const sample = merged[0];
-            dailyTotalsList.push({
-                id: sample.id,
-                grade: sample.grade,
-                lastName: sample.lastName,
-                firstName: sample.firstName,
-                dateKey: sample.dateKey,
-                dayHours: Math.floor(dayTotalMinutes / 60)
-            });
-        } else if (group.blankShifts.length > 0) {
-            // Multiple blank-Left entries on the same day collapse to a single 0:00 entry
-            const earliestBlank = group.blankShifts.slice().sort((a, b) => a.startMs - b.startMs)[0];
-            masterEntries.push({
-                originalIndex: masterEntries.length,
-                id: earliestBlank.id,
-                grade: earliestBlank.grade,
-                lastName: earliestBlank.lastName,
-                firstName: earliestBlank.firstName,
-                date: earliestBlank.date,
-                dateKey: earliestBlank.dateKey,
-                timeIn: formatTimeFromMs(earliestBlank.startMs),
-                timeOut: formatTimeFromMs(earliestBlank.startMs),
-                elapsedMinutes: 0,
-                elapsedDisplay: '0:00'
-            });
-
-            dailyTotalsList.push({
-                id: earliestBlank.id,
-                grade: earliestBlank.grade,
-                lastName: earliestBlank.lastName,
-                firstName: earliestBlank.firstName,
-                dateKey: earliestBlank.dateKey,
-                dayHours: 0
-            });
-        }
-    });
-
-    // Keep default chronological order
-    masterEntries.sort((a, b) => {
-        if (a.dateKey !== b.dateKey) return a.dateKey.localeCompare(b.dateKey);
-        return a.id.localeCompare(b.id);
-    });
-    masterEntries.forEach((row, idx) => {
-        row.originalIndex = idx;
-    });
-
-    renderMaster();
-    renderSummary();
-    renderBank();
+.file-meta {
+    font-size: 12px;
+    color: var(--text-muted);
 }
 
-// --- RENDER LOGIC --- //
-function renderMaster() {
-    const tbody = document.getElementById('masterBody');
-    const statsBox = document.getElementById('masterStats');
-    const paginationBox = document.getElementById('masterPagination');
-    tbody.innerHTML = '';
-
-    if (masterEntries.length === 0) {
-        currentMasterViewData = [];
-        const msg = uploadedFiles.length === 0 ? 'No data loaded.' : 'No data matching criteria.';
-        tbody.innerHTML = `<tr><td colspan="9" style="text-align:center;">${msg}</td></tr>`;
-        statsBox.style.display = 'none';
-        paginationBox.style.display = 'none';
-        return;
-    }
-
-    let displayData = [...masterEntries];
-
-    if (currentLookup.value !== '') {
-        let totalHours = 0;
-        const uniqueDates = new Set();
-        dailyTotalsList.forEach(d => {
-            totalHours += d.dayHours;
-            uniqueDates.add(d.dateKey);
-        });
-        document.getElementById('masterTotalTime').innerText = totalHours;
-        document.getElementById('masterTotalDays').innerText = uniqueDates.size;
-        statsBox.style.display = 'block';
-    } else {
-        statsBox.style.display = 'none';
-    }
-
-    displayData = applyArraySort(displayData, 'masterTable', masterKeys);
-    currentMasterViewData = displayData;
-
-    paginationBox.style.display = 'flex';
-    const limitVal = pageState.masterTable.limit;
-    const itemsPerPage = limitVal === 'all' ? displayData.length : parseInt(limitVal, 10);
-    
-    const totalPages = Math.ceil(displayData.length / itemsPerPage) || 1;
-    pageState.masterTable.totalPages = totalPages;
-
-    if (pageState.masterTable.page > totalPages) pageState.masterTable.page = totalPages;
-    if (pageState.masterTable.page < 1) pageState.masterTable.page = 1;
-    
-    const startIdx = (pageState.masterTable.page - 1) * itemsPerPage;
-    const paginatedData = displayData.slice(startIdx, startIdx + itemsPerPage);
-
-    paginatedData.forEach((row, index) => {
-        const tr = document.createElement('tr');
-        tr.innerHTML = `
-            <td class="row-num-col">${index + 1}</td>
-            <td>${row.id}</td>
-            <td>${row.grade}</td>
-            <td>${row.lastName}</td>
-            <td>${row.firstName}</td>
-            <td>${row.date}</td>
-            <td>${row.timeIn}</td>
-            <td>${row.timeOut}</td>
-            <td>${row.elapsedDisplay}</td>
-        `;
-        tbody.appendChild(tr);
-    });
-
-    updatePaginationUI('masterTable');
+.btn-remove-file {
+    padding: 4px 10px;
+    background-color: var(--btn-danger-bg);
+    color: var(--btn-danger-text);
+    border: var(--border-width) solid transparent;
+    border-radius: 4px;
+    cursor: pointer;
+    font-size: 12px;
+    font-weight: bold;
 }
 
-function renderSummary() {
-    const tbody = document.getElementById('summaryBody');
-    const paginationBox = document.getElementById('summaryPagination');
-    tbody.innerHTML = '';
-
-    if (dailyTotalsList.length === 0) {
-        currentSummaryViewData = [];
-        const msg = uploadedFiles.length === 0 ? 'No data loaded.' : 'No data matching criteria.';
-        tbody.innerHTML = `<tr><td colspan="7" style="text-align:center;">${msg}</td></tr>`;
-        paginationBox.style.display = 'none';
-        return;
-    }
-
-    const aggregated = {};
-    dailyTotalsList.forEach(entry => {
-        const id = entry.id;
-        if (!id) return;
-        if (!aggregated[id]) {
-            aggregated[id] = {
-                id: id,
-                grade: entry.grade,
-                lastName: entry.lastName,
-                firstName: entry.firstName,
-                totalHours: 0,
-                uniqueDates: new Set()
-            };
-        }
-        aggregated[id].totalHours += entry.dayHours;
-        aggregated[id].uniqueDates.add(entry.dateKey);
-    });
-
-    let displayData = Object.values(aggregated).map((user, idx) => ({
-        originalIndex: idx,
-        ...user,
-        totalDays: user.uniqueDates.size
-    }));
-
-    displayData = applyArraySort(displayData, 'summaryTable', summaryKeys);
-    currentSummaryViewData = displayData;
-
-    paginationBox.style.display = 'flex';
-    const limitVal = pageState.summaryTable.limit;
-    const itemsPerPage = limitVal === 'all' ? displayData.length : parseInt(limitVal, 10);
-    
-    const totalPages = Math.ceil(displayData.length / itemsPerPage) || 1;
-    pageState.summaryTable.totalPages = totalPages;
-
-    if (pageState.summaryTable.page > totalPages) pageState.summaryTable.page = totalPages;
-    if (pageState.summaryTable.page < 1) pageState.summaryTable.page = 1;
-    
-    const startIdx = (pageState.summaryTable.page - 1) * itemsPerPage;
-    const paginatedData = displayData.slice(startIdx, startIdx + itemsPerPage);
-
-    paginatedData.forEach((user, index) => {
-        const tr = document.createElement('tr');
-        tr.innerHTML = `
-            <td class="row-num-col">${index + 1}</td>
-            <td>${user.id}</td>
-            <td>${user.grade}</td>
-            <td>${user.lastName}</td>
-            <td>${user.firstName}</td>
-            <td>${user.totalHours}</td>
-            <td>${user.totalDays}</td>
-        `;
-        tbody.appendChild(tr);
-    });
-
-    updatePaginationUI('summaryTable');
+body.high-contrast .btn-remove-file {
+    border-color: var(--border-strong);
 }
 
-function renderBank() {
-    const thead = document.getElementById('bankHead');
-    const tbody = document.getElementById('bankBody');
-    const paginationBox = document.getElementById('bankPagination');
-
-    const dateKeys = getBankDateKeys();
-    currentBankDateKeys = dateKeys;
-
-    const headerRow = document.createElement('tr');
-    headerRow.innerHTML = `
-        <th class="row-num-col">#</th>
-        <th class="sortable-header" onclick="sortTable('bankTable', 1)">Student ID <span class="sort-icon"></span></th>
-        <th class="sortable-header" onclick="sortTable('bankTable', 2)">Grade <span class="sort-icon"></span></th>
-        <th class="sortable-header" onclick="sortTable('bankTable', 3)">Last Name <span class="sort-icon"></span></th>
-        <th class="sortable-header" onclick="sortTable('bankTable', 4)">First Name <span class="sort-icon"></span></th>
-        <th class="sortable-header" onclick="sortTable('bankTable', 5)">Days Banked <span class="sort-icon"></span></th>
-    `;
-
-    dateKeys.forEach(dk => {
-        const th = document.createElement('th');
-        th.className = 'bank-date-col';
-        th.innerText = formatDateKeyForHeader(dk);
-        headerRow.appendChild(th);
-    });
-
-    thead.innerHTML = '';
-    thead.appendChild(headerRow);
-    updateSortHeaders('bankTable');
-
-    tbody.innerHTML = '';
-
-    if (dailyTotalsList.length === 0) {
-        currentBankViewData = [];
-        const totalCols = 6 + dateKeys.length;
-        const msg = uploadedFiles.length === 0 ? 'No data loaded.' : 'No data matching criteria.';
-        tbody.innerHTML = `<tr><td colspan="${totalCols}" style="text-align:center;">${msg}</td></tr>`;
-        paginationBox.style.display = 'none';
-        return;
-    }
-
-    const rate = hoursPerBankedDay > 0 ? hoursPerBankedDay : defaultHoursPerBankedDay;
-
-    const aggregated = {};
-    dailyTotalsList.forEach(entry => {
-        const id = entry.id;
-        if (!id) return;
-        if (!aggregated[id]) {
-            aggregated[id] = {
-                id: id,
-                grade: entry.grade,
-                lastName: entry.lastName,
-                firstName: entry.firstName,
-                totalHours: 0,
-                dailyHours: {}
-            };
-        }
-        aggregated[id].totalHours += entry.dayHours;
-        aggregated[id].dailyHours[entry.dateKey] = entry.dayHours;
-    });
-
-    let displayData = Object.values(aggregated).map((user, idx) => ({
-        originalIndex: idx,
-        ...user,
-        daysBanked: Math.floor(user.totalHours / rate)
-    }));
-
-    displayData = applyArraySort(displayData, 'bankTable', bankKeys);
-    currentBankViewData = displayData;
-
-    paginationBox.style.display = 'flex';
-    const limitVal = pageState.bankTable.limit;
-    const itemsPerPage = limitVal === 'all' ? displayData.length : parseInt(limitVal, 10);
-    
-    const totalPages = Math.ceil(displayData.length / itemsPerPage) || 1;
-    pageState.bankTable.totalPages = totalPages;
-
-    if (pageState.bankTable.page > totalPages) pageState.bankTable.page = totalPages;
-    if (pageState.bankTable.page < 1) pageState.bankTable.page = 1;
-    
-    const startIdx = (pageState.bankTable.page - 1) * itemsPerPage;
-    const paginatedData = displayData.slice(startIdx, startIdx + itemsPerPage);
-
-    paginatedData.forEach((user, index) => {
-        const tr = document.createElement('tr');
-        let cellsHtml = `
-            <td class="row-num-col">${index + 1}</td>
-            <td>${user.id}</td>
-            <td>${user.grade}</td>
-            <td>${user.lastName}</td>
-            <td>${user.firstName}</td>
-            <td>${formatDaysBanked(user.daysBanked)}</td>
-        `;
-
-        dateKeys.forEach(dk => {
-            const val = Object.prototype.hasOwnProperty.call(user.dailyHours, dk)
-                ? user.dailyHours[dk]
-                : '';
-            cellsHtml += `<td class="bank-date-col">${val}</td>`;
-        });
-
-        tr.innerHTML = cellsHtml;
-        tbody.appendChild(tr);
-    });
-
-    updatePaginationUI('bankTable');
+.btn-remove-file:hover {
+    background-color: var(--btn-danger-hover);
 }
 
-function switchTab(evt, tabId) {
-    currentActiveTab = tabId;
-    const tabContents = document.getElementsByClassName("tab-content");
-    for (let i = 0; i < tabContents.length; i++) {
-        tabContents[i].classList.remove("active");
-    }
-    const tabBtns = document.getElementsByClassName("tab-btn");
-    for (let i = 0; i < tabBtns.length; i++) {
-        tabBtns[i].classList.remove("active");
-    }
-    document.getElementById(tabId).classList.add("active");
-    evt.currentTarget.classList.add("active");
+/* PAGINATION STYLING */
+.pagination-controls {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    background: var(--bg-subtle);
+    padding: 10px 15px;
+    border: var(--border-width) solid var(--border-color);
+    border-radius: 5px;
+    margin-bottom: 15px;
+    flex-wrap: wrap;
+    gap: 10px;
 }
 
-// --- CSV EXPORT FUNCTIONALITY --- //
-function escapeCSVField(val) {
-    if (val === null || val === undefined) return '';
-    const str = String(val);
-    if (str.includes(',') || str.includes('"') || str.includes('\n')) {
-        return `"${str.replace(/"/g, '""')}"`;
-    }
-    return str;
+.pagination-controls select {
+    padding: 5px;
+    border-radius: 4px;
+    background-color: var(--input-bg);
+    color: var(--input-text);
+    border: var(--border-width) solid var(--input-border);
 }
 
-function exportCurrentViewCSV() {
-    let headers = [];
-    let rows = [];
-    let filePrefix = 'export';
-
-    if (currentActiveTab === 'masterTab') {
-        if (!currentMasterViewData.length) {
-            alert('No data available in the current view to export.');
-            return;
-        }
-        filePrefix = 'master_export';
-        headers = ['Student ID', 'Grade', 'Last Name', 'First Name', 'Date', 'Time In', 'Time Out', 'Elapsed Time (HH:MM)'];
-        rows = currentMasterViewData.map(row => [
-            row.id,
-            row.grade,
-            row.lastName,
-            row.firstName,
-            row.date,
-            row.timeIn,
-            row.timeOut,
-            row.elapsedDisplay
-        ]);
-    } else if (currentActiveTab === 'summaryTab') {
-        if (!currentSummaryViewData.length) {
-            alert('No data available in the current view to export.');
-            return;
-        }
-        filePrefix = 'summary_export';
-        headers = ['Student ID', 'Grade', 'Last Name', 'First Name', 'Total Time (Hours)', 'Total Days'];
-        rows = currentSummaryViewData.map(user => [
-            user.id,
-            user.grade,
-            user.lastName,
-            user.firstName,
-            user.totalHours,
-            user.totalDays
-        ]);
-    } else if (currentActiveTab === 'bankTab') {
-        if (!currentBankViewData.length) {
-            alert('No data available in the current view to export.');
-            return;
-        }
-        filePrefix = 'bank_export';
-        headers = [
-            'Student ID',
-            'Grade',
-            'Last Name',
-            'First Name',
-            'Days Banked',
-            ...currentBankDateKeys.map(formatDateKeyForHeader)
-        ];
-        rows = currentBankViewData.map(user => [
-            user.id,
-            user.grade,
-            user.lastName,
-            user.firstName,
-            formatDaysBanked(user.daysBanked),
-            ...currentBankDateKeys.map(dk =>
-                Object.prototype.hasOwnProperty.call(user.dailyHours, dk) ? user.dailyHours[dk] : ''
-            )
-        ]);
-    }
-
-    const csvContent = [
-        headers.map(escapeCSVField).join(','),
-        ...rows.map(r => r.map(escapeCSVField).join(','))
-    ].join('\n');
-
-    const blob = new Blob([csvContent], { type: 'text/csv;charset=utf-8;' });
-    const url = URL.createObjectURL(blob);
-    const link = document.createElement('a');
-    
-    const dateStamp = new Date().toISOString().slice(0, 10);
-    link.setAttribute('href', url);
-    link.setAttribute('download', `${filePrefix}_${dateStamp}.csv`);
-    link.style.visibility = 'hidden';
-    document.body.appendChild(link);
-    link.click();
-    document.body.removeChild(link);
-    URL.revokeObjectURL(url);
+.pagination-controls button {
+    padding: 6px 12px;
+    margin: 0 2px;
+    background-color: var(--btn-primary-bg);
+    color: var(--btn-primary-text);
+    border: var(--border-width) solid transparent;
+    border-radius: 4px;
+    cursor: pointer;
+    font-weight: bold;
 }
 
-// --- PAGINATION ACTIONS --- //
-function changeLimit(tableId, newLimit) {
-    pageState[tableId].limit = newLimit;
-    pageState[tableId].page = 1;
-    
-    if (tableId === 'masterTable') renderMaster();
-    else if (tableId === 'summaryTable') renderSummary();
-    else if (tableId === 'bankTable') renderBank();
+body.high-contrast .pagination-controls button {
+    border-color: var(--border-strong);
 }
 
-function changePage(tableId, action) {
-    const state = pageState[tableId];
-    
-    if (action === 'first') state.page = 1;
-    else if (action === 'prev') state.page = Math.max(1, state.page - 1);
-    else if (action === 'next') state.page = Math.min(state.totalPages, state.page + 1);
-    else if (action === 'last') state.page = state.totalPages;
-
-    if (tableId === 'masterTable') renderMaster();
-    else if (tableId === 'summaryTable') renderSummary();
-    else if (tableId === 'bankTable') renderBank();
+.pagination-controls button:disabled {
+    background-color: var(--btn-disabled-bg);
+    color: var(--btn-disabled-text);
+    border-color: var(--border-color);
+    cursor: not-allowed;
 }
 
-function updatePaginationUI(tableId) {
-    const state = pageState[tableId];
-    let prefix = 'm';
-    let infoId = 'masterPageInfo';
-    if (tableId === 'summaryTable') {
-        prefix = 's';
-        infoId = 'summaryPageInfo';
-    } else if (tableId === 'bankTable') {
-        prefix = 'b';
-        infoId = 'bankPageInfo';
-    }
-    
-    document.getElementById(infoId).innerText = `Page ${state.page} of ${state.totalPages}`;
-
-    document.getElementById(`${prefix}BtnFirst`).disabled = (state.page === 1);
-    document.getElementById(`${prefix}BtnPrev`).disabled = (state.page === 1);
-    document.getElementById(`${prefix}BtnNext`).disabled = (state.page === state.totalPages);
-    document.getElementById(`${prefix}BtnLast`).disabled = (state.page === state.totalPages);
+.pagination-controls button:hover:not(:disabled) {
+    background-color: var(--btn-primary-hover);
 }
 
-// --- SORTING LOGIC --- //
-function clearAllSorts() {
-    activeSorts.masterTable = [];
-    activeSorts.summaryTable = [];
-    activeSorts.bankTable = [];
-    
-    updateSortHeaders('masterTable');
-    updateSortHeaders('summaryTable');
-    updateSortHeaders('bankTable');
-    
-    pageState.masterTable.page = 1;
-    pageState.summaryTable.page = 1;
-    pageState.bankTable.page = 1;
-    
-    if (uploadedFiles.length > 0) {
-        renderMaster();
-        renderSummary();
-        renderBank();
-    }
+.page-info {
+    margin: 0 10px;
+    font-weight: bold;
 }
 
-function parseValueForSort(val) {
-    if (val === null || val === undefined || val === '') return '';
-    
-    if (typeof val === 'number') return val;
-    
-    if (!isNaN(val) && !isNaN(parseFloat(val)) && !String(val).includes('/')) {
-        return parseFloat(val);
-    }
-    if (/^\d{1,2}\/\d{1,2}\/\d{4}$/.test(val)) {
-        return new Date(val).getTime();
-    }
-    if (/(AM|PM)$/i.test(val)) {
-        const dummyDate = new Date("01/01/2000 " + val);
-        if (!isNaN(dummyDate.getTime())) return dummyDate.getTime();
-    }
-    
-    return val.toString().toLowerCase();
+/* HORIZONTAL SCROLL WRAPPER & TABLE STYLING */
+.table-scroll-container {
+    width: 100%;
+    overflow-x: auto;
+    margin-top: 15px;
 }
 
-function sortTable(tableId, colIndex) {
-    const tableSorts = activeSorts[tableId];
-    const existingSortIndex = tableSorts.findIndex(s => s.colIndex === colIndex);
-
-    if (existingSortIndex > -1) {
-        if (tableSorts[existingSortIndex].dir === 'asc') {
-            tableSorts[existingSortIndex].dir = 'desc';
-        } else {
-            tableSorts.splice(existingSortIndex, 1);
-        }
-    } else {
-        tableSorts.push({ colIndex: colIndex, dir: 'asc' });
-    }
-
-    pageState[tableId].page = 1;
-    updateSortHeaders(tableId);
-
-    if (tableId === 'masterTable') renderMaster();
-    else if (tableId === 'summaryTable') renderSummary();
-    else if (tableId === 'bankTable') renderBank();
+table {
+    width: 100%;
+    border-collapse: collapse;
+    border: var(--border-width) solid var(--border-strong);
 }
 
-function updateSortHeaders(tableId) {
-    const table = document.getElementById(tableId);
-    if (!table) return;
-    const ths = table.querySelectorAll('thead th');
-    
-    ths.forEach(th => {
-        const iconSpan = th.querySelector('.sort-icon');
-        if (iconSpan) iconSpan.innerHTML = '';
-    });
-
-    const tableSorts = activeSorts[tableId];
-    tableSorts.forEach((sort, priorityIndex) => {
-        const th = ths[sort.colIndex];
-        if (!th) return;
-        
-        const iconSpan = th.querySelector('.sort-icon');
-        if (iconSpan) {
-            const arrow = sort.dir === 'asc' ? '▲' : '▼';
-            const badge = tableSorts.length > 1 ? `<span class="sort-badge">${priorityIndex + 1}</span>` : '';
-            iconSpan.innerHTML = `${arrow}${badge}`;
-        }
-    });
+.bank-matrix-table {
+    width: max-content;
+    min-width: 100%;
 }
 
-function applyArraySort(dataArray, tableId, keyMappings) {
-    const tableSorts = activeSorts[tableId];
-    if (tableSorts.length === 0) return dataArray;
-
-    return dataArray.sort((a, b) => {
-        for (let i = 0; i < tableSorts.length; i++) {
-            const col = tableSorts[i].colIndex;
-            const dir = tableSorts[i].dir;
-            
-            const objKey = keyMappings[col];
-            const valA = parseValueForSort(a[objKey]);
-            const valB = parseValueForSort(b[objKey]);
-
-            if (valA < valB) return dir === 'asc' ? -1 : 1;
-            if (valA > valB) return dir === 'asc' ? 1 : -1;
-        }
-        return a.originalIndex - b.originalIndex;
-    });
+.bank-matrix-table th,
+.bank-matrix-table td {
+    white-space: nowrap;
 }
 
-// Initialize default HOURS_PER_BANKED_DAY from config.json on load
-document.addEventListener('DOMContentLoaded', loadConfig);
+.bank-date-col {
+    text-align: center;
+    min-width: 82px;
+}
+
+th, td {
+    border: var(--border-width) solid var(--border-color);
+    padding: 10px;
+    text-align: left;
+}
+
+th {
+    background-color: var(--th-bg);
+    color: var(--text-main);
+    border-bottom: 2px solid var(--border-strong);
+    user-select: none;
+    position: relative;
+}
+
+th.sortable-header {
+    cursor: pointer;
+}
+
+th.sortable-header:hover {
+    background-color: var(--th-hover);
+}
+
+tbody tr:nth-child(odd) {
+    background-color: var(--row-odd-bg);
+}
+
+tbody tr:nth-child(even) {
+    background-color: var(--row-even-bg);
+}
+
+tbody tr:hover {
+    background-color: var(--row-hover-bg);
+}
+
+.row-num-col {
+    width: 36px;
+    text-align: center;
+    color: var(--text-muted);
+    font-weight: bold;
+}
+
+/* MULTI-SORT ICONS */
+.sort-icon {
+    font-size: 12px;
+    color: var(--accent-color);
+    margin-left: 5px;
+    display: inline-block;
+}
+
+.sort-badge {
+    background: var(--badge-bg);
+    color: var(--badge-text);
+    border-radius: 50%;
+    padding: 1px 5px;
+    font-size: 9px;
+    margin-left: 3px;
+    vertical-align: top;
+    display: inline-block;
+    font-weight: bold;
+}
+
+.user-stats {
+    margin-bottom: 15px;
+    padding: 15px;
+    background-color: var(--bg-stats);
+    border-radius: 5px;
+    font-size: 16px;
+    border: var(--border-width) solid var(--border-stats);
+}
+
+input[type="date"],
+input[type="text"],
+input[type="number"],
+input[type="file"] {
+    padding: 6px;
+    background-color: var(--input-bg);
+    color: var(--input-text);
+    border: var(--border-width) solid var(--input-border);
+    border-radius: 4px;
+}
+
+input:focus, select:focus, button:focus {
+    outline: 2px solid var(--focus-outline);
+    outline-offset: 2px;
+}
+
+input[type="checkbox"] {
+    width: 16px;
+    height: 16px;
+    cursor: pointer;
+    accent-color: var(--accent-color);
+}
+
+button.action-btn {
+    padding: 7px 15px;
+    background-color: var(--btn-primary-bg);
+    color: var(--btn-primary-text);
+    border: var(--border-width) solid transparent;
+    border-radius: 4px;
+    cursor: pointer;
+    font-weight: bold;
+}
+
+body.high-contrast button.action-btn {
+    border-color: var(--border-strong);
+}
+
+button.action-btn:hover {
+    background-color: var(--btn-primary-hover);
+}
+
+.btn-secondary {
+    background-color: var(--btn-secondary-bg) !important;
+    color: var(--btn-secondary-text) !important;
+}
+
+.btn-secondary:hover {
+    background-color: var(--btn-secondary-hover) !important;
+}
+
+.btn-success {
+    background-color: var(--btn-success-bg) !important;
+    color: var(--btn-success-text) !important;
+}
+
+.btn-success:hover {
+    background-color: var(--btn-success-hover) !important;
+}
+
+.btn-export {
+    background-color: var(--btn-export-bg) !important;
+    color: var(--btn-export-text) !important;
+}
+
+.btn-export:hover {
+    background-color: var(--btn-export-hover) !important;
+}
+
+/* =========================================================
+   BANK TAB: FROZEN FIRST 6 COLUMNS
+   ========================================================= */
+.bank-matrix-table {
+    border-collapse: separate;
+    border-spacing: 0;
+}
+
+.bank-matrix-table th,
+.bank-matrix-table td {
+    box-sizing: border-box;
+    border-right: var(--border-width) solid var(--border-color);
+    border-bottom: var(--border-width) solid var(--border-color);
+    border-left: none;
+    border-top: none;
+}
+
+.bank-matrix-table thead tr th {
+    border-top: var(--border-width) solid var(--border-strong);
+    border-bottom: 2px solid var(--border-strong);
+}
+
+.bank-matrix-table th:first-child,
+.bank-matrix-table td:first-child {
+    border-left: var(--border-width) solid var(--border-strong);
+}
+
+.bank-matrix-table th:nth-child(-n+6),
+.bank-matrix-table td:nth-child(-n+6) {
+    position: sticky;
+    z-index: 2;
+}
+
+.bank-matrix-table thead th:nth-child(-n+6) {
+    z-index: 3;
+    background-color: var(--th-bg);
+}
+
+.bank-matrix-table tbody tr:nth-child(odd) td:nth-child(-n+6) {
+    background-color: var(--row-odd-bg);
+}
+
+.bank-matrix-table tbody tr:nth-child(even) td:nth-child(-n+6) {
+    background-color: var(--row-even-bg);
+}
+
+.bank-matrix-table tbody tr:hover td:nth-child(-n+6) {
+    background-color: var(--row-hover-bg);
+}
+
+.bank-matrix-table th:nth-child(1),
+.bank-matrix-table td:nth-child(1) {
+    width: 44px;
+    min-width: 44px;
+    max-width: 44px;
+    left: 0;
+}
+
+.bank-matrix-table th:nth-child(2),
+.bank-matrix-table td:nth-child(2) {
+    width: 120px;
+    min-width: 120px;
+    max-width: 120px;
+    left: 44px;
+}
+
+.bank-matrix-table th:nth-child(3),
+.bank-matrix-table td:nth-child(3) {
+    width: 85px;
+    min-width: 85px;
+    max-width: 85px;
+    left: 164px;
+}
+
+.bank-matrix-table th:nth-child(4),
+.bank-matrix-table td:nth-child(4) {
+    width: 140px;
+    min-width: 140px;
+    max-width: 140px;
+    left: 249px;
+}
+
+.bank-matrix-table th:nth-child(5),
+.bank-matrix-table td:nth-child(5) {
+    width: 140px;
+    min-width: 140px;
+    max-width: 140px;
+    left: 389px;
+}
+
+.bank-matrix-table th:nth-child(6),
+.bank-matrix-table td:nth-child(6) {
+    width: 130px;
+    min-width: 130px;
+    max-width: 130px;
+    left: 529px;
+    border-right: 2px solid var(--border-strong);
+}
