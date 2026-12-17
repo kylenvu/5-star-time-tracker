@@ -163,7 +163,7 @@ body.high-contrast {
     --color-scheme: light;
 }
 
-/* 4. Dark Mode + High Contrast (Softer charcoal & muted high-contrast tones with crisp outlines) */
+/* 4. Dark Mode + High Contrast */
 body.dark-mode.high-contrast {
     --bg-page: #121316;
     --bg-surface: #181a1f;
@@ -376,12 +376,32 @@ body.high-contrast .pagination-controls button {
     font-weight: bold;
 }
 
-/* TABLE & ALTERNATING ROW SHADING */
+/* HORIZONTAL SCROLL WRAPPER & TABLE STYLING */
+.table-scroll-container {
+    width: 100%;
+    overflow-x: auto;
+    margin-top: 15px;
+}
+
 table {
     width: 100%;
     border-collapse: collapse;
-    margin-top: 15px;
     border: var(--border-width) solid var(--border-strong);
+}
+
+.bank-matrix-table {
+    width: max-content;
+    min-width: 100%;
+}
+
+.bank-matrix-table th,
+.bank-matrix-table td {
+    white-space: nowrap;
+}
+
+.bank-date-col {
+    text-align: center;
+    min-width: 82px;
 }
 
 th, td {
@@ -462,7 +482,10 @@ tbody tr:hover {
     border: var(--border-width) solid var(--border-stats);
 }
 
-input[type="date"], input[type="text"], input[type="file"] {
+input[type="date"],
+input[type="text"],
+input[type="number"],
+input[type="file"] {
     padding: 6px;
     background-color: var(--input-bg);
     color: var(--input-text);
