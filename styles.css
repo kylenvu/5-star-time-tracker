@@ -362,25 +362,32 @@ body {
     font-size: 14px;
 }
 
-.uploaded-files-list {
+.uploaded-files-section {
     display: flex;
     flex-direction: column;
-    gap: 6px;
-    margin-top: 4px;
-    padding-top: 10px;
-    border-top: var(--border-width) solid var(--border-color);
+    gap: 10px;
+    width: 100%;
+}
+
+.uploaded-files-header {
+    font-size: 14px;
+}
+
+.uploaded-files-list {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 8px;
 }
 
 .uploaded-file-item {
     display: flex;
     align-items: center;
     justify-content: space-between;
-    gap: 12px;
+    gap: 10px;
     padding: 6px 10px;
-    background-color: var(--bg-surface);
+    background-color: var(--bg-subtle);
     border: var(--border-width) solid var(--border-color);
     border-radius: 4px;
-    flex-wrap: wrap;
 }
 
 .uploaded-file-label {
