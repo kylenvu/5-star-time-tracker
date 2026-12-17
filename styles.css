@@ -41,6 +41,9 @@
     --btn-export-bg: #17a2b8;
     --btn-export-hover: #138496;
     --btn-export-text: #ffffff;
+    --btn-danger-bg: #dc3545;
+    --btn-danger-hover: #b02a37;
+    --btn-danger-text: #ffffff;
     --btn-disabled-bg: #cccccc;
     --btn-disabled-text: #666666;
 
@@ -95,6 +98,9 @@ body.dark-mode {
     --btn-export-bg: #198fa3;
     --btn-export-hover: #137383;
     --btn-export-text: #ffffff;
+    --btn-danger-bg: #c93b47;
+    --btn-danger-hover: #a62b36;
+    --btn-danger-text: #ffffff;
     --btn-disabled-bg: #343a40;
     --btn-disabled-text: #6c757d;
 
@@ -149,6 +155,9 @@ body.high-contrast {
     --btn-export-bg: #004c6d;
     --btn-export-hover: #003147;
     --btn-export-text: #ffffff;
+    --btn-danger-bg: #a30000;
+    --btn-danger-hover: #700000;
+    --btn-danger-text: #ffffff;
     --btn-disabled-bg: #e0e0e0;
     --btn-disabled-text: #595959;
 
@@ -203,6 +212,9 @@ body.dark-mode.high-contrast {
     --btn-export-bg: #56ccf2;
     --btn-export-hover: #3bb8e0;
     --btn-export-text: #121316;
+    --btn-danger-bg: #eb7a7a;
+    --btn-danger-hover: #e05c5c;
+    --btn-danger-text: #121316;
     --btn-disabled-bg: #23262e;
     --btn-disabled-text: #8c93a0;
 
@@ -321,6 +333,86 @@ body {
 
 .tab-content.active {
     display: block;
+}
+
+/* UPLOAD & SESSION FILE LIST */
+.upload-section {
+    margin-bottom: 20px;
+    padding: 15px;
+    background-color: var(--bg-upload);
+    border: 2px dashed var(--border-upload);
+    border-radius: 5px;
+    display: flex;
+    flex-direction: column;
+    gap: 10px;
+}
+
+.upload-row {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    flex-wrap: wrap;
+}
+
+.upload-status {
+    padding: 8px 12px;
+    background-color: var(--bg-surface);
+    border: var(--border-width) solid var(--border-color);
+    border-radius: 4px;
+    font-size: 14px;
+}
+
+.uploaded-files-list {
+    display: flex;
+    flex-direction: column;
+    gap: 6px;
+    margin-top: 4px;
+    padding-top: 10px;
+    border-top: var(--border-width) solid var(--border-color);
+}
+
+.uploaded-file-item {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 12px;
+    padding: 6px 10px;
+    background-color: var(--bg-surface);
+    border: var(--border-width) solid var(--border-color);
+    border-radius: 4px;
+    flex-wrap: wrap;
+}
+
+.uploaded-file-label {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    cursor: pointer;
+    user-select: none;
+}
+
+.file-meta {
+    font-size: 12px;
+    color: var(--text-muted);
+}
+
+.btn-remove-file {
+    padding: 4px 10px;
+    background-color: var(--btn-danger-bg);
+    color: var(--btn-danger-text);
+    border: var(--border-width) solid transparent;
+    border-radius: 4px;
+    cursor: pointer;
+    font-size: 12px;
+    font-weight: bold;
+}
+
+body.high-contrast .btn-remove-file {
+    border-color: var(--border-strong);
+}
+
+.btn-remove-file:hover {
+    background-color: var(--btn-danger-hover);
 }
 
 /* PAGINATION STYLING */
@@ -465,14 +557,6 @@ tbody tr:hover {
     font-weight: bold;
 }
 
-.upload-section {
-    margin-bottom: 20px;
-    padding: 15px;
-    background-color: var(--bg-upload);
-    border: 2px dashed var(--border-upload);
-    border-radius: 5px;
-}
-
 .user-stats {
     margin-bottom: 15px;
     padding: 15px;
@@ -553,8 +637,6 @@ button.action-btn:hover {
 /* =========================================================
    BANK TAB: FROZEN FIRST 6 COLUMNS
    ========================================================= */
-
-/* 'separate' border model keeps sticky borders visible during scroll */
 .bank-matrix-table {
     border-collapse: separate;
     border-spacing: 0;
@@ -569,7 +651,6 @@ button.action-btn:hover {
     border-top: none;
 }
 
-/* Restore outer top & left borders */
 .bank-matrix-table thead tr th {
     border-top: var(--border-width) solid var(--border-strong);
     border-bottom: 2px solid var(--border-strong);
@@ -580,7 +661,6 @@ button.action-btn:hover {
     border-left: var(--border-width) solid var(--border-strong);
 }
 
-/* Sticky positioning & stacking order for columns 1–6 */
 .bank-matrix-table th:nth-child(-n+6),
 .bank-matrix-table td:nth-child(-n+6) {
     position: sticky;
@@ -592,7 +672,6 @@ button.action-btn:hover {
     background-color: var(--th-bg);
 }
 
-/* Opaque row backgrounds so scrolling dates do not show behind frozen columns */
 .bank-matrix-table tbody tr:nth-child(odd) td:nth-child(-n+6) {
     background-color: var(--row-odd-bg);
 }
@@ -605,7 +684,6 @@ button.action-btn:hover {
     background-color: var(--row-hover-bg);
 }
 
-/* Column widths and cumulative left offsets */
 .bank-matrix-table th:nth-child(1),
 .bank-matrix-table td:nth-child(1) {
     width: 44px;
