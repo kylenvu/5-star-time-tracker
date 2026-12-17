@@ -1,5 +1,10 @@
-let rawParsedData = [];
-let filteredData = [];
+// Session-based file registry: { id, fileName, included, rows, invalidCount }
+let uploadedFiles = [];
+let nextFileId = 1;
+
+// Processed datasets derived from included files
+let masterEntries = [];
+let dailyTotalsList = [];
 let currentMasterViewData = [];
 let currentSummaryViewData = [];
 let currentBankViewData = [];
@@ -31,7 +36,7 @@ let pageState = {
 };
 
 // Column Key Mappings
-const masterKeys = [null, 'id', 'grade', 'lastName', 'firstName', 'date', 'timeIn', 'timeOut', 'elapsedHours'];
+const masterKeys = [null, 'id', 'grade', 'lastName', 'firstName', 'date', 'timeIn', 'timeOut', 'elapsedMinutes'];
 const summaryKeys = [null, 'id', 'grade', 'lastName', 'firstName', 'totalHours', 'totalDays'];
 const bankKeys = [null, 'id', 'grade', 'lastName', 'firstName', 'daysBanked'];
 
@@ -48,7 +53,6 @@ async function loadConfig() {
             }
         }
     } catch (err) {
-        // Fallback to defaultHoursPerBankedDay when config.json cannot be fetched (e.g., file:// protocol)
         console.warn('Could not load config.json; using fallback HOURS_PER_BANKED_DAY:', defaultHoursPerBankedDay);
     }
 
@@ -74,7 +78,7 @@ function handleHoursPerBankedDayChange() {
         }
     }
 
-    if (rawParsedData.length > 0) {
+    if (uploadedFiles.length > 0) {
         renderBank();
     }
 }
@@ -84,7 +88,7 @@ function ensureDefaultHoursPerBankedDay() {
     if (input && input.value.trim() === '') {
         input.value = defaultHoursPerBankedDay;
         hoursPerBankedDay = defaultHoursPerBankedDay;
-        if (rawParsedData.length > 0) {
+        if (uploadedFiles.length > 0) {
             renderBank();
         }
     }
@@ -99,6 +103,7 @@ function updateTheme() {
     document.body.classList.toggle('high-contrast', isHighContrast);
 }
 
+// --- HELPERS --- //
 function getProp(obj, keyName) {
     const lowerKey = keyName.toLowerCase();
     for (let k in obj) {
@@ -107,7 +112,6 @@ function getProp(obj, keyName) {
     return '';
 }
 
-// Format Student ID as a 6-digit string allowing leading zeros
 function formatStudentId(idVal) {
     if (idVal === null || idVal === undefined) return '';
     const trimmed = String(idVal).trim();
@@ -118,39 +122,37 @@ function formatStudentId(idVal) {
     return trimmed;
 }
 
-function extractDateTime(dtStr) {
-    if (!dtStr) return { date: '', time: '' };
+function parseDateTime(dtStr) {
+    if (!dtStr) return null;
     const str = String(dtStr).trim();
-    const parts = str.split(' ');
-    if (parts.length >= 2) {
-        return { date: parts[0], time: parts.slice(1).join(' ') };
-    }
-    const d = new Date(dtStr);
-    if (!isNaN(d.getTime())) {
-        const mo = String(d.getMonth() + 1).padStart(2, '0');
-        const da = String(d.getDate()).padStart(2, '0');
-        const yr = d.getFullYear();
-        return {
-            date: `${mo}/${da}/${yr}`,
-            time: d.toLocaleTimeString('en-US', { hour: '2-digit', minute: '2-digit' })
-        };
-    }
-    return { date: str, time: '' };
+    if (!str) return null;
+
+    const d = new Date(str);
+    if (isNaN(d.getTime())) return null;
+
+    const yr = d.getFullYear();
+    const mo = String(d.getMonth() + 1).padStart(2, '0');
+    const da = String(d.getDate()).padStart(2, '0');
+
+    return {
+        ms: d.getTime(),
+        dateKey: `${yr}-${mo}-${da}`,
+        dateStr: `${mo}/${da}/${yr}`,
+        timeStr: formatTimeFromMs(d.getTime())
+    };
 }
 
-// Normalize dates to YYYY-MM-DD so equivalent dates match reliably
-function normalizeDateKey(dateStr) {
-    if (!dateStr) return '';
-    const str = String(dateStr).trim();
-    if (/^\d{4}-\d{2}-\d{2}$/.test(str)) return str;
-    const d = new Date(str);
-    if (!isNaN(d.getTime())) {
-        const yr = d.getFullYear();
-        const mo = String(d.getMonth() + 1).padStart(2, '0');
-        const da = String(d.getDate()).padStart(2, '0');
-        return `${yr}-${mo}-${da}`;
-    }
-    return str.toLowerCase();
+function formatTimeFromMs(ms) {
+    const d = new Date(ms);
+    if (isNaN(d.getTime())) return '';
+    return d.toLocaleTimeString('en-US', { hour: '2-digit', minute: '2-digit' });
+}
+
+function minutesToHHMM(totalMins) {
+    const safeMins = Math.max(0, Math.floor(totalMins));
+    const h = Math.floor(safeMins / 60);
+    const m = safeMins % 60;
+    return `${h}:${String(m).padStart(2, '0')}`;
 }
 
 function formatDateKeyForHeader(dateKey) {
@@ -197,9 +199,8 @@ function getBankDateKeys() {
         return generateDateRangeKeys(startStr, endStr);
     }
 
-    // Use min and max dates logged across the current filtered data
-    const validDateKeys = filteredData
-        .map(row => normalizeDateKey(row.date))
+    const validDateKeys = masterEntries
+        .map(row => row.dateKey)
         .filter(k => /^\d{4}-\d{2}-\d{2}$/.test(k))
         .sort();
 
@@ -207,96 +208,224 @@ function getBankDateKeys() {
     return generateDateRangeKeys(validDateKeys[0], validDateKeys[validDateKeys.length - 1]);
 }
 
-// Parse elapsed duration into whole number hours, rounded down (ignoring minutes & seconds)
-function parseElapsedToWholeHours(elapsedStr) {
-    if (!elapsedStr) return 0;
-    if (typeof elapsedStr === 'number') {
-        return Math.max(0, Math.floor(elapsedStr * 24 + 1e-9));
-    }
-    const parts = String(elapsedStr).trim().split(':');
-    const hours = parseInt(parts[0], 10);
-    return isNaN(hours) ? 0 : Math.max(0, hours);
-}
-
-// Format Days Banked cleanly (e.g., 2 instead of 2.00, 1.5 instead of 1.50, max 2 decimals)
 function formatDaysBanked(val) {
     if (isNaN(val)) return '0';
-    return parseFloat(val.toFixed(2)).toString();
+    return Math.floor(val).toString();
 }
 
-// File Upload Handler
-document.getElementById('fileUpload').addEventListener('change', function(e) {
-    const file = e.target.files[0];
-    if (!file) return;
+function showUploadStatus(message) {
+    const statusEl = document.getElementById('uploadStatus');
+    if (!statusEl) return;
+    if (!message) {
+        statusEl.style.display = 'none';
+        statusEl.textContent = '';
+        return;
+    }
+    statusEl.textContent = message;
+    statusEl.style.display = 'block';
+}
 
-    const reader = new FileReader();
-    reader.onload = function(e) {
-        const data = new Uint8Array(e.target.result);
-        const workbook = XLSX.read(data, {type: 'array'});
-        const firstSheetName = workbook.SheetNames[0];
-        const worksheet = workbook.Sheets[firstSheetName];
-        
-        const rawSheetData = XLSX.utils.sheet_to_json(worksheet, {raw: false});
-        
-        // Track seen (Student ID + Date) combinations so multiple entries on the same day only count once
-        const seenUserDates = new Set();
-        const deduplicatedData = [];
+// --- MULTI-FILE UPLOAD & SESSION REGISTRY --- //
+function readSpreadsheetFile(file) {
+    return new Promise((resolve, reject) => {
+        const reader = new FileReader();
+        reader.onload = function(evt) {
+            try {
+                const data = new Uint8Array(evt.target.result);
+                const workbook = XLSX.read(data, { type: 'array' });
+                const firstSheetName = workbook.SheetNames[0];
+                const worksheet = workbook.Sheets[firstSheetName];
+                const rawSheetData = XLSX.utils.sheet_to_json(worksheet, { raw: false });
 
-        rawSheetData.forEach((row) => {
-            let arrivedRaw = getProp(row, 'Arrived');
-            let leftRaw = getProp(row, 'Left');
-            let elapsedRaw = getProp(row, 'Elapsed time');
-            
-            if (!leftRaw || String(leftRaw).trim() === '') {
-                leftRaw = arrivedRaw;
-                if (!elapsedRaw || String(elapsedRaw).trim() === '') {
-                    elapsedRaw = '00:00:00';
-                }
+                const parsedRows = [];
+                let invalidCount = 0;
+
+                rawSheetData.forEach(row => {
+                    const studentId = formatStudentId(getProp(row, 'ID') || getProp(row, 'Student ID'));
+                    const arrivedRaw = getProp(row, 'Arrived');
+                    const leftRaw = getProp(row, 'Left');
+
+                    const arrivedParsed = parseDateTime(arrivedRaw);
+                    if (!studentId || !arrivedParsed) {
+                        invalidCount++;
+                        return;
+                    }
+
+                    const isBlankLeft = !leftRaw || String(leftRaw).trim() === '';
+                    let endMs = arrivedParsed.ms;
+
+                    if (!isBlankLeft) {
+                        const leftParsed = parseDateTime(leftRaw);
+                        if (!leftParsed || leftParsed.ms < arrivedParsed.ms) {
+                            // Reject invalid rows where Left is unparseable or earlier than Arrived
+                            invalidCount++;
+                            return;
+                        }
+                        endMs = leftParsed.ms;
+                    }
+
+                    parsedRows.push({
+                        id: studentId,
+                        grade: getProp(row, 'Grade'),
+                        lastName: getProp(row, 'Last Name'),
+                        firstName: getProp(row, 'First Name'),
+                        dateKey: arrivedParsed.dateKey,
+                        date: arrivedParsed.dateStr,
+                        startMs: arrivedParsed.ms,
+                        endMs: endMs,
+                        isBlankLeft: isBlankLeft,
+                        sourceFile: file.name
+                    });
+                });
+
+                resolve({ rows: parsedRows, invalidCount: invalidCount });
+            } catch (err) {
+                reject(err);
             }
+        };
+        reader.onerror = () => reject(new Error('Failed to read file.'));
+        reader.readAsArrayBuffer(file);
+    });
+}
 
-            const arrivedInfo = extractDateTime(arrivedRaw);
-            const leftInfo = extractDateTime(leftRaw);
-            const studentId = formatStudentId(getProp(row, 'ID') || getProp(row, 'Student ID'));
-            const dateKey = normalizeDateKey(arrivedInfo.date);
+document.getElementById('fileUpload').addEventListener('change', async function(e) {
+    const files = Array.from(e.target.files || []);
+    if (files.length === 0) return;
 
-            if (studentId && dateKey) {
-                const userDateComposite = `${studentId.toLowerCase()}|${dateKey}`;
-                if (seenUserDates.has(userDateComposite)) {
-                    return; // Skip duplicate entry for the same user on the same date
-                }
-                seenUserDates.add(userDateComposite);
-            }
+    const statusParts = [];
 
-            deduplicatedData.push({
-                originalIndex: deduplicatedData.length,
-                id: studentId,
-                grade: getProp(row, 'Grade'),
-                lastName: getProp(row, 'Last Name'),
-                firstName: getProp(row, 'First Name'),
-                date: arrivedInfo.date,
-                dateKey: dateKey,
-                timeIn: arrivedInfo.time,
-                timeOut: leftInfo.time,
-                elapsedHours: parseElapsedToWholeHours(elapsedRaw)
+    for (const file of files) {
+        const duplicate = uploadedFiles.some(
+            f => f.fileName.toLowerCase() === file.name.toLowerCase()
+        );
+        if (duplicate) {
+            statusParts.push(`Skipped duplicate file "${file.name}".`);
+            continue;
+        }
+
+        try {
+            const result = await readSpreadsheetFile(file);
+            uploadedFiles.push({
+                id: nextFileId++,
+                fileName: file.name,
+                included: true,
+                rows: result.rows,
+                invalidCount: result.invalidCount
             });
-        });
 
-        rawParsedData = deduplicatedData;
-        
-        activeSorts.masterTable = [];
-        activeSorts.summaryTable = [];
-        activeSorts.bankTable = [];
-        updateSortHeaders('masterTable');
-        updateSortHeaders('summaryTable');
-        updateSortHeaders('bankTable');
+            if (result.invalidCount > 0) {
+                statusParts.push(
+                    `Added "${file.name}" (${result.rows.length} valid, ${result.invalidCount} invalid skipped).`
+                );
+            } else {
+                statusParts.push(`Added "${file.name}" (${result.rows.length} valid rows).`);
+            }
+        } catch (err) {
+            statusParts.push(`Could not parse "${file.name}".`);
+        }
+    }
 
-        processData();
-    };
-    reader.readAsArrayBuffer(file);
+    // Clear input so removed files can be re-uploaded immediately under the same name
+    e.target.value = '';
+
+    showUploadStatus(statusParts.join(' '));
+    renderUploadedFilesList();
+
+    pageState.masterTable.page = 1;
+    pageState.summaryTable.page = 1;
+    pageState.bankTable.page = 1;
+    processData();
 });
 
-// --- GLOBAL LOOKUP LOGIC --- //
+function renderUploadedFilesList() {
+    const container = document.getElementById('uploadedFilesList');
+    if (!container) return;
 
+    if (uploadedFiles.length === 0) {
+        container.style.display = 'none';
+        container.innerHTML = '';
+        return;
+    }
+
+    container.style.display = 'flex';
+    container.innerHTML = '';
+
+    uploadedFiles.forEach(fileObj => {
+        const item = document.createElement('div');
+        item.className = 'uploaded-file-item';
+
+        const label = document.createElement('label');
+        label.className = 'uploaded-file-label';
+
+        const checkbox = document.createElement('input');
+        checkbox.type = 'checkbox';
+        checkbox.checked = fileObj.included;
+        checkbox.addEventListener('change', () => toggleFileIncluded(fileObj.id, checkbox.checked));
+
+        const nameSpan = document.createElement('span');
+        nameSpan.innerHTML = `<strong>${escapeHtml(fileObj.fileName)}</strong>`;
+
+        const metaSpan = document.createElement('span');
+        metaSpan.className = 'file-meta';
+        metaSpan.textContent = fileObj.invalidCount > 0
+            ? `(${fileObj.rows.length} valid, ${fileObj.invalidCount} skipped)`
+            : `(${fileObj.rows.length} valid)`;
+
+        label.appendChild(checkbox);
+        label.appendChild(nameSpan);
+        label.appendChild(metaSpan);
+
+        const removeBtn = document.createElement('button');
+        removeBtn.type = 'button';
+        removeBtn.className = 'btn-remove-file';
+        removeBtn.textContent = 'Remove';
+        removeBtn.addEventListener('click', () => removeUploadedFile(fileObj.id));
+
+        item.appendChild(label);
+        item.appendChild(removeBtn);
+        container.appendChild(item);
+    });
+}
+
+function escapeHtml(str) {
+    return String(str)
+        .replace(/&/g, '&amp;')
+        .replace(/</g, '&lt;')
+        .replace(/>/g, '&gt;')
+        .replace(/"/g, '&quot;')
+        .replace(/'/g, '&#39;');
+}
+
+function toggleFileIncluded(fileId, isIncluded) {
+    const fileObj = uploadedFiles.find(f => f.id === fileId);
+    if (!fileObj) return;
+    fileObj.included = isIncluded;
+
+    pageState.masterTable.page = 1;
+    pageState.summaryTable.page = 1;
+    pageState.bankTable.page = 1;
+    processData();
+}
+
+function removeUploadedFile(fileId) {
+    const idx = uploadedFiles.findIndex(f => f.id === fileId);
+    if (idx === -1) return;
+    const removedName = uploadedFiles[idx].fileName;
+    uploadedFiles.splice(idx, 1);
+
+    const fileInput = document.getElementById('fileUpload');
+    if (fileInput) fileInput.value = '';
+
+    showUploadStatus(`Removed "${removedName}".`);
+    renderUploadedFilesList();
+
+    pageState.masterTable.page = 1;
+    pageState.summaryTable.page = 1;
+    pageState.bankTable.page = 1;
+    processData();
+}
+
+// --- GLOBAL LOOKUP LOGIC --- //
 function applyLookup(type) {
     if (type === 'id') {
         currentLookup.type = 'id';
@@ -327,49 +456,153 @@ function clearLookup() {
     processData();
 }
 
-// Apply Date range and Global Lookups
+// --- DATA MERGING, DEDUPLICATION & FILTERING --- //
 function processData() {
-    if (rawParsedData.length === 0) return;
-
     const showAll = document.getElementById('showAllDates').checked;
     const startStr = document.getElementById('startDate').value;
     const endStr = document.getElementById('endDate').value;
 
-    filteredData = rawParsedData.filter(row => {
-        // 1. Evaluate Date Filter
-        let datePass = true;
+    // 1. Collect all rows from checked/included files
+    const activeRows = [];
+    uploadedFiles.forEach(fileObj => {
+        if (fileObj.included) {
+            fileObj.rows.forEach(row => activeRows.push(row));
+        }
+    });
+
+    // 2. Apply Date Range & Global Lookup filters
+    const filteredRawRows = activeRows.filter(row => {
         if (!showAll && startStr && endStr) {
-            if (!row.date) {
-                datePass = false;
-            } else {
-                const [sYear, sMonth, sDay] = startStr.split('-');
-                const startDate = new Date(sYear, sMonth - 1, sDay, 0, 0, 0, 0);
-
-                const [eYear, eMonth, eDay] = endStr.split('-');
-                const endDate = new Date(eYear, eMonth - 1, eDay, 23, 59, 59, 999);
-
-                const rowDate = new Date(row.date);
-                datePass = (rowDate >= startDate && rowDate <= endDate);
+            if (!row.dateKey || row.dateKey < startStr || row.dateKey > endStr) {
+                return false;
             }
         }
-        
-        if (!datePass) return false;
 
-        // 2. Evaluate Global Lookup Filter
         if (currentLookup.type === 'id' && currentLookup.value !== '') {
             const formattedQuery = formatStudentId(currentLookup.value).toLowerCase();
-            if (String(row.id).toLowerCase() !== currentLookup.value && String(row.id).toLowerCase() !== formattedQuery) {
+            if (
+                String(row.id).toLowerCase() !== currentLookup.value &&
+                String(row.id).toLowerCase() !== formattedQuery
+            ) {
                 return false;
             }
         } else if (currentLookup.type === 'name' && currentLookup.value !== '') {
             const query = currentLookup.value;
             const fName = String(row.firstName).toLowerCase();
             const lName = String(row.lastName).toLowerCase();
-            
             if (!fName.includes(query) && !lName.includes(query)) return false;
         }
 
         return true;
+    });
+
+    // 3. Group by (Student ID + Calendar Date)
+    const groupedByUserDate = {};
+    filteredRawRows.forEach(row => {
+        const key = `${row.id.toLowerCase()}|${row.dateKey}`;
+        if (!groupedByUserDate[key]) {
+            groupedByUserDate[key] = {
+                validShifts: [],
+                blankShifts: []
+            };
+        }
+        if (row.isBlankLeft) {
+            groupedByUserDate[key].blankShifts.push(row);
+        } else {
+            groupedByUserDate[key].validShifts.push(row);
+        }
+    });
+
+    // 4. Resolve overlaps, back-to-back shifts, blank Left entries, and per-day flooring
+    masterEntries = [];
+    dailyTotalsList = [];
+
+    Object.values(groupedByUserDate).forEach(group => {
+        if (group.validShifts.length > 0) {
+            // Valid entries supersede any blank-Left entries on the same calendar day
+            const sortedShifts = group.validShifts.slice().sort((a, b) => {
+                if (a.startMs !== b.startMs) return a.startMs - b.startMs;
+                return a.endMs - b.endMs;
+            });
+
+            // Merge overlapping and back-to-back shifts (handles chained overlaps)
+            const merged = [];
+            sortedShifts.forEach(shift => {
+                if (merged.length === 0) {
+                    merged.push({ ...shift });
+                } else {
+                    const prev = merged[merged.length - 1];
+                    if (shift.startMs <= prev.endMs) {
+                        prev.endMs = Math.max(prev.endMs, shift.endMs);
+                    } else {
+                        merged.push({ ...shift });
+                    }
+                }
+            });
+
+            let dayTotalMinutes = 0;
+            merged.forEach(shift => {
+                const elapsedMinutes = Math.max(0, Math.floor((shift.endMs - shift.startMs) / 60000));
+                dayTotalMinutes += elapsedMinutes;
+                masterEntries.push({
+                    originalIndex: masterEntries.length,
+                    id: shift.id,
+                    grade: shift.grade,
+                    lastName: shift.lastName,
+                    firstName: shift.firstName,
+                    date: shift.date,
+                    dateKey: shift.dateKey,
+                    timeIn: formatTimeFromMs(shift.startMs),
+                    timeOut: formatTimeFromMs(shift.endMs),
+                    elapsedMinutes: elapsedMinutes,
+                    elapsedDisplay: minutesToHHMM(elapsedMinutes)
+                });
+            });
+
+            const sample = merged[0];
+            dailyTotalsList.push({
+                id: sample.id,
+                grade: sample.grade,
+                lastName: sample.lastName,
+                firstName: sample.firstName,
+                dateKey: sample.dateKey,
+                dayHours: Math.floor(dayTotalMinutes / 60)
+            });
+        } else if (group.blankShifts.length > 0) {
+            // Multiple blank-Left entries on the same day collapse to a single 0:00 entry
+            const earliestBlank = group.blankShifts.slice().sort((a, b) => a.startMs - b.startMs)[0];
+            masterEntries.push({
+                originalIndex: masterEntries.length,
+                id: earliestBlank.id,
+                grade: earliestBlank.grade,
+                lastName: earliestBlank.lastName,
+                firstName: earliestBlank.firstName,
+                date: earliestBlank.date,
+                dateKey: earliestBlank.dateKey,
+                timeIn: formatTimeFromMs(earliestBlank.startMs),
+                timeOut: formatTimeFromMs(earliestBlank.startMs),
+                elapsedMinutes: 0,
+                elapsedDisplay: '0:00'
+            });
+
+            dailyTotalsList.push({
+                id: earliestBlank.id,
+                grade: earliestBlank.grade,
+                lastName: earliestBlank.lastName,
+                firstName: earliestBlank.firstName,
+                dateKey: earliestBlank.dateKey,
+                dayHours: 0
+            });
+        }
+    });
+
+    // Keep default chronological order
+    masterEntries.sort((a, b) => {
+        if (a.dateKey !== b.dateKey) return a.dateKey.localeCompare(b.dateKey);
+        return a.id.localeCompare(b.id);
+    });
+    masterEntries.forEach((row, idx) => {
+        row.originalIndex = idx;
     });
 
     renderMaster();
@@ -377,30 +610,30 @@ function processData() {
     renderBank();
 }
 
-// --- RENDER LOGIC WITH ARRAY SORTING & PAGINATION --- //
-
+// --- RENDER LOGIC --- //
 function renderMaster() {
     const tbody = document.getElementById('masterBody');
     const statsBox = document.getElementById('masterStats');
     const paginationBox = document.getElementById('masterPagination');
     tbody.innerHTML = '';
 
-    if (filteredData.length === 0) {
+    if (masterEntries.length === 0) {
         currentMasterViewData = [];
-        tbody.innerHTML = '<tr><td colspan="9" style="text-align:center;">No data matching criteria.</td></tr>';
+        const msg = uploadedFiles.length === 0 ? 'No data loaded.' : 'No data matching criteria.';
+        tbody.innerHTML = `<tr><td colspan="9" style="text-align:center;">${msg}</td></tr>`;
         statsBox.style.display = 'none';
         paginationBox.style.display = 'none';
         return;
     }
 
-    let displayData = [...filteredData];
+    let displayData = [...masterEntries];
 
     if (currentLookup.value !== '') {
         let totalHours = 0;
-        let uniqueDates = new Set();
-        displayData.forEach(row => {
-            totalHours += row.elapsedHours;
-            if (row.date) uniqueDates.add(normalizeDateKey(row.date));
+        const uniqueDates = new Set();
+        dailyTotalsList.forEach(d => {
+            totalHours += d.dayHours;
+            uniqueDates.add(d.dateKey);
         });
         document.getElementById('masterTotalTime').innerText = totalHours;
         document.getElementById('masterTotalDays').innerText = uniqueDates.size;
@@ -413,17 +646,17 @@ function renderMaster() {
     currentMasterViewData = displayData;
 
     paginationBox.style.display = 'flex';
-    let limitVal = pageState.masterTable.limit;
-    let itemsPerPage = limitVal === 'all' ? displayData.length : parseInt(limitVal);
+    const limitVal = pageState.masterTable.limit;
+    const itemsPerPage = limitVal === 'all' ? displayData.length : parseInt(limitVal, 10);
     
-    let totalPages = Math.ceil(displayData.length / itemsPerPage) || 1;
+    const totalPages = Math.ceil(displayData.length / itemsPerPage) || 1;
     pageState.masterTable.totalPages = totalPages;
 
     if (pageState.masterTable.page > totalPages) pageState.masterTable.page = totalPages;
     if (pageState.masterTable.page < 1) pageState.masterTable.page = 1;
     
-    let startIdx = (pageState.masterTable.page - 1) * itemsPerPage;
-    let paginatedData = displayData.slice(startIdx, startIdx + itemsPerPage);
+    const startIdx = (pageState.masterTable.page - 1) * itemsPerPage;
+    const paginatedData = displayData.slice(startIdx, startIdx + itemsPerPage);
 
     paginatedData.forEach((row, index) => {
         const tr = document.createElement('tr');
@@ -436,7 +669,7 @@ function renderMaster() {
             <td>${row.date}</td>
             <td>${row.timeIn}</td>
             <td>${row.timeOut}</td>
-            <td>${row.elapsedHours}</td>
+            <td>${row.elapsedDisplay}</td>
         `;
         tbody.appendChild(tr);
     });
@@ -449,29 +682,31 @@ function renderSummary() {
     const paginationBox = document.getElementById('summaryPagination');
     tbody.innerHTML = '';
 
-    if (filteredData.length === 0) {
+    if (dailyTotalsList.length === 0) {
         currentSummaryViewData = [];
-        tbody.innerHTML = '<tr><td colspan="7" style="text-align:center;">No data matching criteria.</td></tr>';
+        const msg = uploadedFiles.length === 0 ? 'No data loaded.' : 'No data matching criteria.';
+        tbody.innerHTML = `<tr><td colspan="7" style="text-align:center;">${msg}</td></tr>`;
         paginationBox.style.display = 'none';
         return;
     }
 
+    // Sum per-day floored whole hours and count unique calendar days per user
     const aggregated = {};
-    filteredData.forEach(row => {
-        const id = row.id;
+    dailyTotalsList.forEach(entry => {
+        const id = entry.id;
         if (!id) return;
         if (!aggregated[id]) {
             aggregated[id] = {
                 id: id,
-                grade: row.grade,
-                lastName: row.lastName,
-                firstName: row.firstName,
+                grade: entry.grade,
+                lastName: entry.lastName,
+                firstName: entry.firstName,
                 totalHours: 0,
                 uniqueDates: new Set()
             };
         }
-        aggregated[id].totalHours += row.elapsedHours;
-        if (row.date) aggregated[id].uniqueDates.add(normalizeDateKey(row.date));
+        aggregated[id].totalHours += entry.dayHours;
+        aggregated[id].uniqueDates.add(entry.dateKey);
     });
 
     let displayData = Object.values(aggregated).map((user, idx) => ({
@@ -484,17 +719,17 @@ function renderSummary() {
     currentSummaryViewData = displayData;
 
     paginationBox.style.display = 'flex';
-    let limitVal = pageState.summaryTable.limit;
-    let itemsPerPage = limitVal === 'all' ? displayData.length : parseInt(limitVal);
+    const limitVal = pageState.summaryTable.limit;
+    const itemsPerPage = limitVal === 'all' ? displayData.length : parseInt(limitVal, 10);
     
-    let totalPages = Math.ceil(displayData.length / itemsPerPage) || 1;
+    const totalPages = Math.ceil(displayData.length / itemsPerPage) || 1;
     pageState.summaryTable.totalPages = totalPages;
 
     if (pageState.summaryTable.page > totalPages) pageState.summaryTable.page = totalPages;
     if (pageState.summaryTable.page < 1) pageState.summaryTable.page = 1;
     
-    let startIdx = (pageState.summaryTable.page - 1) * itemsPerPage;
-    let paginatedData = displayData.slice(startIdx, startIdx + itemsPerPage);
+    const startIdx = (pageState.summaryTable.page - 1) * itemsPerPage;
+    const paginatedData = displayData.slice(startIdx, startIdx + itemsPerPage);
 
     paginatedData.forEach((user, index) => {
         const tr = document.createElement('tr');
@@ -521,7 +756,6 @@ function renderBank() {
     const dateKeys = getBankDateKeys();
     currentBankDateKeys = dateKeys;
 
-    // Build dynamic header row: fixed columns + one column per date in range
     const headerRow = document.createElement('tr');
     headerRow.innerHTML = `
         <th class="row-num-col">#</th>
@@ -545,36 +779,33 @@ function renderBank() {
 
     tbody.innerHTML = '';
 
-    if (filteredData.length === 0) {
+    if (dailyTotalsList.length === 0) {
         currentBankViewData = [];
         const totalCols = 6 + dateKeys.length;
-        tbody.innerHTML = `<tr><td colspan="${totalCols}" style="text-align:center;">No data matching criteria.</td></tr>`;
+        const msg = uploadedFiles.length === 0 ? 'No data loaded.' : 'No data matching criteria.';
+        tbody.innerHTML = `<tr><td colspan="${totalCols}" style="text-align:center;">${msg}</td></tr>`;
         paginationBox.style.display = 'none';
         return;
     }
 
     const rate = hoursPerBankedDay > 0 ? hoursPerBankedDay : defaultHoursPerBankedDay;
 
-    // Aggregate per user with daily whole-hour map
     const aggregated = {};
-    filteredData.forEach(row => {
-        const id = row.id;
+    dailyTotalsList.forEach(entry => {
+        const id = entry.id;
         if (!id) return;
         if (!aggregated[id]) {
             aggregated[id] = {
                 id: id,
-                grade: row.grade,
-                lastName: row.lastName,
-                firstName: row.firstName,
+                grade: entry.grade,
+                lastName: entry.lastName,
+                firstName: entry.firstName,
                 totalHours: 0,
                 dailyHours: {}
             };
         }
-        const dk = row.dateKey || normalizeDateKey(row.date);
-        aggregated[id].totalHours += row.elapsedHours;
-        if (dk) {
-            aggregated[id].dailyHours[dk] = row.elapsedHours;
-        }
+        aggregated[id].totalHours += entry.dayHours;
+        aggregated[id].dailyHours[entry.dateKey] = entry.dayHours;
     });
 
     let displayData = Object.values(aggregated).map((user, idx) => ({
@@ -587,17 +818,17 @@ function renderBank() {
     currentBankViewData = displayData;
 
     paginationBox.style.display = 'flex';
-    let limitVal = pageState.bankTable.limit;
-    let itemsPerPage = limitVal === 'all' ? displayData.length : parseInt(limitVal);
+    const limitVal = pageState.bankTable.limit;
+    const itemsPerPage = limitVal === 'all' ? displayData.length : parseInt(limitVal, 10);
     
-    let totalPages = Math.ceil(displayData.length / itemsPerPage) || 1;
+    const totalPages = Math.ceil(displayData.length / itemsPerPage) || 1;
     pageState.bankTable.totalPages = totalPages;
 
     if (pageState.bankTable.page > totalPages) pageState.bankTable.page = totalPages;
     if (pageState.bankTable.page < 1) pageState.bankTable.page = 1;
     
-    let startIdx = (pageState.bankTable.page - 1) * itemsPerPage;
-    let paginatedData = displayData.slice(startIdx, startIdx + itemsPerPage);
+    const startIdx = (pageState.bankTable.page - 1) * itemsPerPage;
+    const paginatedData = displayData.slice(startIdx, startIdx + itemsPerPage);
 
     paginatedData.forEach((user, index) => {
         const tr = document.createElement('tr');
@@ -639,7 +870,6 @@ function switchTab(evt, tabId) {
 }
 
 // --- CSV EXPORT FUNCTIONALITY --- //
-
 function escapeCSVField(val) {
     if (val === null || val === undefined) return '';
     const str = String(val);
@@ -660,7 +890,7 @@ function exportCurrentViewCSV() {
             return;
         }
         filePrefix = 'master_export';
-        headers = ['Student ID', 'Grade', 'Last Name', 'First Name', 'Date', 'Time In', 'Time Out', 'Elapsed Time (Hours)'];
+        headers = ['Student ID', 'Grade', 'Last Name', 'First Name', 'Date', 'Time In', 'Time Out', 'Elapsed Time (HH:MM)'];
         rows = currentMasterViewData.map(row => [
             row.id,
             row.grade,
@@ -669,7 +899,7 @@ function exportCurrentViewCSV() {
             row.date,
             row.timeIn,
             row.timeOut,
-            row.elapsedHours
+            row.elapsedDisplay
         ]);
     } else if (currentActiveTab === 'summaryTab') {
         if (!currentSummaryViewData.length) {
@@ -732,7 +962,6 @@ function exportCurrentViewCSV() {
 }
 
 // --- PAGINATION ACTIONS --- //
-
 function changeLimit(tableId, newLimit) {
     pageState[tableId].limit = newLimit;
     pageState[tableId].page = 1;
@@ -776,7 +1005,6 @@ function updatePaginationUI(tableId) {
 }
 
 // --- SORTING LOGIC --- //
-
 function clearAllSorts() {
     activeSorts.masterTable = [];
     activeSorts.summaryTable = [];
@@ -790,7 +1018,7 @@ function clearAllSorts() {
     pageState.summaryTable.page = 1;
     pageState.bankTable.page = 1;
     
-    if (rawParsedData.length > 0) {
+    if (uploadedFiles.length > 0) {
         renderMaster();
         renderSummary();
         renderBank();
@@ -809,7 +1037,7 @@ function parseValueForSort(val) {
         return new Date(val).getTime();
     }
     if (/(AM|PM)$/i.test(val)) {
-        let dummyDate = new Date("01/01/2000 " + val);
+        const dummyDate = new Date("01/01/2000 " + val);
         if (!isNaN(dummyDate.getTime())) return dummyDate.getTime();
     }
     
